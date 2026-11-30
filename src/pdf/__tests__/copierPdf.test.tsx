@@ -95,8 +95,13 @@ describe('OfferPdfDocument — PoS financing page with Grenke leasing', () => {
     totals: posTotals, notes: '', raten: 12, showFinancing: true,
   };
 
-  it('renders the financing page with the leasing option (36 months, Mietsonderzahlung)', async () => {
-    const size = await renderSize({ ...base, posLeasing: { leasingTermMonths: 36, mietsonderzahlung: 200 } });
+  it('renders the financing page with the leasing option (Laufzeit 36, Mietsonderzahlung)', async () => {
+    const size = await renderSize({ ...base, totals: { ...posTotals, maxMonths: 36 }, posLeasing: { mietsonderzahlung: 200 } });
+    expect(size).toBeGreaterThan(1000);
+  }, 20000);
+
+  it('renders the financing page without the leasing option when the Laufzeit is not 36/60', async () => {
+    const size = await renderSize({ ...base, totals: { ...posTotals, maxMonths: 24 } });
     expect(size).toBeGreaterThan(1000);
   }, 20000);
 

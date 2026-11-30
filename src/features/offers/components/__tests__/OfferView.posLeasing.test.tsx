@@ -7,8 +7,9 @@ import OfferView from '../OfferView';
 import { computePosLeasing } from '../../../../lib/posLeasing';
 
 // PoS offer: €2.000 one-time + €49/month. The Grenke lease (Option 3 in
-// Finanzierungsoptionen) finances one-time + monthly × lease term.
-const totals = { monthly: 49, once: 2000, yearly: 0, periodMonthly: 49 * 12, periodTotal: 49 * 12 + 2000, maxMonths: 12 };
+// Finanzierungsoptionen) finances one-time + monthly × lease term, where the
+// lease term is the offer Laufzeit (totals.maxMonths) — only 36 or 60.
+const totals = { monthly: 49, once: 2000, yearly: 0, periodMonthly: 49 * 60, periodTotal: 49 * 60 + 2000, maxMonths: 60 };
 
 const baseProps = {
   cart: {},
@@ -69,20 +70,37 @@ describe('OfferView — Grenke leasing on PoS offers', () => {
     expect(within(opt).getByText(/monatlich × 60/)).toBeInTheDocument();
   });
 
-  it('switching to 36 months via Konditionen re-bases on monthly × 36', async () => {
-    const user = userEvent.setup();
-    render(<Harness />);
-    await user.click(screen.getByRole('button', { name: 'Konditionen' }));
-    await user.click(screen.getByLabelText('Laufzeit'));
-    await user.click(screen.getByRole('option', { name: '36 Monate' }));
-    await user.click(screen.getByRole('button', { name: /Übernehmen/ }));
-
-    const expected = computePosLeasing({ onceNet: 2000, monthlyNet: 49 }, { leasingTermMonths: 36 });
+  it('follows a Laufzeit of 36 months (monthly × 36, 36-month factor)', () => {
+    render(<Harness totals={{ ...totals, maxMonths: 36 }} />);
+    const expected = computePosLeasing({ termMonths: 36, onceNet: 2000, monthlyNet: 49 });
     expect(expected.financedBase).toBe(3764);
     const opt = screen.getByTestId('pos-leasing-option');
     expect(within(opt).getByText('Leasing – GRENKE (36 Monate)')).toBeInTheDocument();
     expect(within(opt).getByText(/3.764,00/)).toBeInTheDocument();
     expect(within(opt).getByText(/118,57/)).toBeInTheDocument();
+  });
+
+  it.each([12, 24, 48])('Laufzeit %i: shows the 36/60 hint instead of a calculation', (months) => {
+    render(<Harness totals={{ ...totals, maxMonths: months }} />);
+    const opt = screen.getByTestId('pos-leasing-option');
+    expect(within(opt).getByText('Laufzeit muss entweder 36 oder 60 Monate sein.')).toBeInTheDocument();
+    expect(within(opt).queryByText('Monatliche Leasingrate')).not.toBeInTheDocument();
+    expect(within(opt).queryByRole('button', { name: 'Konditionen' })).not.toBeInTheDocument();
+  });
+
+  it('Konditionen shows the term read-only (from the Laufzeit) and keeps other overrides', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.click(screen.getByRole('button', { name: 'Konditionen' }));
+    expect(screen.queryByLabelText('Laufzeit')).not.toBeInTheDocument();
+    expect(screen.getByTitle('Aus der Laufzeit des Angebots')).toHaveTextContent('60 Monate');
+    const ms = screen.getByLabelText('Mietsonderzahlung');
+    await user.type(ms, '940');
+    await user.click(screen.getByRole('button', { name: /Übernehmen/ }));
+    // 4940 − 940 = 4.000,00 → × 1,98% = 79,20
+    const opt = screen.getByTestId('pos-leasing-option');
+    expect(within(opt).getByText(/4.000,00/)).toBeInTheDocument();
+    expect(within(opt).getByText(/79,20/)).toBeInTheDocument();
   });
 
   it('the 2% Rabatt reduces the leased amount', () => {

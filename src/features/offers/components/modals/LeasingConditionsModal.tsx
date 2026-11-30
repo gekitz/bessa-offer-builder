@@ -15,8 +15,13 @@ const TERM_OPTIONS = [
   { value: '36', label: '36 Monate' },
 ];
 
+// Percent values are rounded to the input's 4-decimal step: 0.0198 × 100 is
+// 1.9800000000000002 in floating point, which the browser flags as a step
+// mismatch and silently blocks the form submit ("Übernehmen" did nothing).
+const toPct = (factor: number): number => Number((factor * 100).toFixed(4));
+
 const factorPctForTerm = (term: number): number =>
-  ((GRENKE.factorByTerm as Record<number, number>)[term] ?? GRENKE.factor) * 100;
+  toPct((GRENKE.factorByTerm as Record<number, number>)[term] ?? GRENKE.factor);
 
 interface Props {
   /** Current conditions (a copier device cart entry or the PoS offer-level object). */
@@ -26,16 +31,19 @@ interface Props {
   preview: (conditions: LeasingConditions) => LeasingTerms;
   onSave: (conditions: LeasingConditions) => void;
   onClose: () => void;
+  /** When set, the term is dictated elsewhere (PoS: the offer's Laufzeit) and
+   *  shown read-only instead of the 36/60 selector. */
+  fixedTermMonths?: number;
 }
 
-export default function LeasingConditionsModal({ conditions, preview: computePreview, onSave, onClose }: Props) {
+export default function LeasingConditionsModal({ conditions, preview: computePreview, onSave, onClose, fixedTermMonths }: Props) {
   const initial: LeasingConditions = conditions ?? {};
-  const initialTerm = initial.leasingTermMonths || GRENKE.termMonths;
+  const initialTerm = fixedTermMonths || initial.leasingTermMonths || GRENKE.termMonths;
   const [term, setTerm] = useState(String(initialTerm));
   const [factorPct, setFactorPct] = useState(
     String(
       initial.leasingFactorOverride != null
-        ? initial.leasingFactorOverride * 100
+        ? toPct(initial.leasingFactorOverride)
         : factorPctForTerm(initialTerm),
     ),
   );
@@ -72,7 +80,7 @@ export default function LeasingConditionsModal({ conditions, preview: computePre
     // Store overrides only when they deviate from the default, so future GRENKE
     // config changes still propagate to untouched fields.
     onSave({
-      leasingTermMonths: termNum,
+      leasingTermMonths: fixedTermMonths ? undefined : termNum,
       leasingFactorOverride: Math.abs(factorDec - termDefault) < 1e-6 ? undefined : factorDec,
       restwertPercentOverride: Number(restwertPct) === GRENKE.restwertPercent ? undefined : Number(restwertPct),
       bearbeitungsgebuehrOverride: Number(bearbeitung) === GRENKE.bearbeitungsgebuehr ? undefined : Number(bearbeitung),
@@ -95,9 +103,13 @@ export default function LeasingConditionsModal({ conditions, preview: computePre
         <form onSubmit={handleSubmit} className="p-5 space-y-3">
           <div className={row}>
             <span className={label}>Laufzeit</span>
-            <div className="w-32">
-              <Select value={term} onChange={changeTerm} options={TERM_OPTIONS} size="sm" ariaLabel="Laufzeit" />
-            </div>
+            {fixedTermMonths ? (
+              <span className="w-32 text-right text-sm font-semibold text-slate-700" title="Aus der Laufzeit des Angebots">{fixedTermMonths} Monate</span>
+            ) : (
+              <div className="w-32">
+                <Select value={term} onChange={changeTerm} options={TERM_OPTIONS} size="sm" ariaLabel="Laufzeit" />
+              </div>
+            )}
           </div>
           <div className={row}>
             <span className={label}>Leasingfaktor (%)</span>

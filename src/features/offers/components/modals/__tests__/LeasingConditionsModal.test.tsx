@@ -37,21 +37,28 @@ describe('LeasingConditionsModal', () => {
     expect(onSave.mock.calls[0][0].restwertPercentOverride).toBe(10);
   });
 
-  it('works for PoS offers: previews the rate off the PoS base and saves the term', async () => {
-    const user = userEvent.setup();
+  it('PoS: fixed term from the Laufzeit — no term selector, term not saved', () => {
     const onSave = vi.fn();
-    const basis = { onceNet: 1000, monthlyNet: 50 };
+    const basis = { termMonths: 36, onceNet: 1000, monthlyNet: 50 };
     const { container } = render(
-      <LeasingConditionsModal conditions={null} preview={(c) => computePosLeasing(basis, c).leasing} onSave={onSave} onClose={() => {}} />,
+      <LeasingConditionsModal conditions={null} fixedTermMonths={36} preview={(c) => computePosLeasing(basis, c).leasing} onSave={onSave} onClose={() => {}} />,
     );
-    // 60 mo default: (1000 + 50×60) × 1,98% = 79,20
-    expect(screen.getByText(/79,20/)).toBeInTheDocument();
-    // Switch to 36 months → (1000 + 50×36) × 3,15% = 88,20
-    await user.click(screen.getByLabelText('Laufzeit'));
-    await user.click(screen.getByRole('option', { name: '36 Monate' }));
+    expect(screen.queryByLabelText('Laufzeit')).not.toBeInTheDocument();
+    // (1000 + 50×36) × 3,15% = 88,20 — factor defaults to the fixed term's
     expect(screen.getByText(/88,20/)).toBeInTheDocument();
     fireEvent.submit(container.querySelector('form')!);
-    expect(onSave.mock.calls[0][0].leasingTermMonths).toBe(36);
+    expect(onSave.mock.calls[0][0].leasingTermMonths).toBeUndefined();
+    expect(onSave.mock.calls[0][0].leasingFactorOverride).toBeUndefined();
+  });
+
+  it.each([36, 60])('prefilled %i-month factor passes input validation, so a real click on Übernehmen saves', async (term) => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    render(<LeasingConditionsModal conditions={{ leasingTermMonths: term }} preview={copierPreview} onSave={onSave} onClose={() => {}} />);
+    const factor = screen.getByLabelText('Leasingfaktor') as HTMLInputElement;
+    expect(factor.validity.valid).toBe(true);
+    await user.click(screen.getByRole('button', { name: /Übernehmen/ }));
+    expect(onSave).toHaveBeenCalledTimes(1);
     expect(onSave.mock.calls[0][0].leasingFactorOverride).toBeUndefined();
   });
 });
