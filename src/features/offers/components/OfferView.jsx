@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   ChevronDown,
+  Info,
   Check,
   Copy,
   Download,
@@ -206,7 +207,7 @@ export default function OfferView({
   });
   // Option 3: Grenke leasing on PoS offers — one-time + monthly × lease term
   // (see src/lib/posLeasing.ts). Not offered on rentals.
-  const posLeasingBasis = { monthlyNet: totals.monthly, onceNet: totals.once, yearlyNet: totals.yearly, rabattActive, takeBack: takeBackNet };
+  const posLeasingBasis = { termMonths: totals.maxMonths, monthlyNet: totals.monthly, onceNet: totals.once, yearlyNet: totals.yearly, rabattActive, takeBack: takeBackNet };
   const posLease = computePosLeasing(posLeasingBasis, posLeasing);
   const showPosLeasing = !isRental && posLease.financedBase > 0;
 
@@ -784,14 +785,20 @@ export default function OfferView({
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <div className="flex items-center gap-2">
                     <span className="bg-red-600 text-white rounded-full w-6 h-6 flex items-center justify-center font-bold" style={{ fontSize: 12 }}>3</span>
-                    <span className="font-bold text-slate-800" style={{ fontSize: 14 }}>Leasing – GRENKE ({posLease.leasing.termMonths} Monate)</span>
+                    <span className="font-bold text-slate-800" style={{ fontSize: 14 }}>Leasing – GRENKE{posLease.available ? ` (${posLease.leasing.termMonths} Monate)` : ''}</span>
                   </div>
-                  {!locked && (
+                  {!locked && posLease.available && (
                     <button type="button" onClick={() => setEditingPosLeasing(true)} className="rounded-md bg-white text-red-700 border border-red-200 px-2 py-0.5 hover:bg-red-50 transition-colors" style={{ fontSize: 10 }}>
                       Konditionen
                     </button>
                   )}
                 </div>
+                {!posLease.available ? (
+                  <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900" role="note" data-testid="pos-leasing-term-hint">
+                    <Info size={16} className="mt-0.5 flex-shrink-0 text-amber-600" />
+                    <span className="text-sm">Laufzeit muss entweder 36 oder 60 Monate sein.</span>
+                  </div>
+                ) : (
                 <div className="bg-slate-50 rounded-lg p-3 space-y-2">
                   <div className="flex justify-between items-center">
                     <span className="text-sm text-slate-600">Finanzierter Betrag</span>
@@ -820,6 +827,7 @@ export default function OfferView({
                   )}
                   <p className="text-slate-400" style={{ fontSize: 11 }}>Möglich nach erfolgreicher Bonitätsprüfung.</p>
                 </div>
+                )}
               </div>
             )}
           </>}
@@ -1006,6 +1014,7 @@ export default function OfferView({
       {editingPosLeasing && (
         <LeasingConditionsModal
           conditions={posLeasing}
+          fixedTermMonths={posLease.leasing.termMonths}
           preview={(c) => computePosLeasing(posLeasingBasis, c).leasing}
           onClose={() => setEditingPosLeasing(false)}
           onSave={(c) => {

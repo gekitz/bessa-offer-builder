@@ -833,12 +833,14 @@ export default function OfferPdfDocument({
     kaution: kaution ?? undefined,
     raten,
   });
-  // Option 3: Grenke leasing (PoS only, never on rentals) — same engine as the builder.
+  // Option 3: Grenke leasing (PoS only, never on rentals) — same engine as the
+  // builder; the lease term is the offer's Laufzeit.
   const posLease = computePosLeasing(
-    { monthlyNet: totals.monthly, onceNet: totals.once, yearlyNet: totals.yearly, rabattActive, takeBack: takeBackNet },
+    { termMonths: totals.maxMonths, monthlyNet: totals.monthly, onceNet: totals.once, yearlyNet: totals.yearly, rabattActive, takeBack: takeBackNet },
     posLeasing,
   );
-  const showPosLeasing = !isRental && posLease.financedBase > 0;
+  // Only at a Grenke term (Laufzeit 36/60); otherwise the PDF omits Option 3.
+  const showPosLeasing = !isRental && posLease.available && posLease.financedBase > 0;
   // A Sharp/MFP offer renders its own itemised copier layout (device table +
   // Grenke leasing + maintenance rates) instead of the PoS monthly/once tables.
   const isCopier = !!copierOffer?.isCopierOffer;
