@@ -61,6 +61,7 @@ import { computeDiscounts, SKONTO_DAYS } from '../../../lib/discounts';
 import { computePlanPricing, defaultMieteKaution } from '../../../lib/planPricing';
 import { buildCopierOffer } from '../../../lib/copierOffer';
 import { computePosLeasing, compactLeasingConditions } from '../../../lib/posLeasing';
+import { enabledFinancing, compactFinancingOptions } from '../../../lib/financingOptions';
 
 export default function OfferView({
   cart,
@@ -99,6 +100,8 @@ export default function OfferView({
   setTakeBack = () => {},
   posLeasing = null,
   setPosLeasing = () => {},
+  financingOptions = null,
+  setFinancingOptions = () => {},
   serviceStartDate,
   setServiceStartDate,
   billingEnabled = false,
@@ -210,6 +213,14 @@ export default function OfferView({
   const posLeasingBasis = { termMonths: totals.maxMonths, monthlyNet: totals.monthly, onceNet: totals.once, yearlyNet: totals.yearly, rabattActive, takeBack: takeBackNet };
   const posLease = computePosLeasing(posLeasingBasis, posLeasing);
   const showPosLeasing = !isRental && posLease.financedBase > 0;
+  // Per-variant "Im Angebot" switches: an off variant stays visible here
+  // (dimmed) but is left out of the PDF and the accept page.
+  const financingOn = enabledFinancing(financingOptions);
+  const toggleFinancing = (variant) =>
+    setFinancingOptions(compactFinancingOptions({ ...financingOn, [variant]: !financingOn[variant] }));
+  const financingSwitch = (variant, label) => (
+    <FinancingSwitch on={financingOn[variant]} locked={locked} label={label} onToggle={() => toggleFinancing(variant)} />
+  );
 
   // Chips shown next to a line item: option-group membership and/or the
   // "optional add-on" marker.
@@ -694,12 +705,15 @@ export default function OfferView({
               )}
             </div>
             {/* Option 1: Ratenzahlung */}
-            <div className="p-4 border-b border-slate-200">
-              <div className="flex items-center gap-2 mb-3">
-                <span className="bg-red-600 text-white rounded-full w-6 h-6 flex items-center justify-center font-bold" style={{ fontSize: 12 }}>1</span>
-                <span className="font-bold text-slate-800" style={{ fontSize: 14 }}>Ratenzahlung (+8%)</span>
+            <div className="p-4 border-b border-slate-200" data-testid="financing-ratenzahlung">
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <div className="flex items-center gap-2">
+                  <span className="bg-red-600 text-white rounded-full w-6 h-6 flex items-center justify-center font-bold" style={{ fontSize: 12 }}>1</span>
+                  <span className="font-bold text-slate-800" style={{ fontSize: 14 }}>Ratenzahlung (+8%)</span>
+                </div>
+                {financingSwitch('ratenzahlung', 'Ratenzahlung')}
               </div>
-              <div className="bg-slate-50 rounded-lg p-3 space-y-2">
+              <div className={`bg-slate-50 rounded-lg p-3 space-y-2 ${financingOn.ratenzahlung ? '' : 'opacity-40'}`}>
                 <div className="flex justify-between items-center">
                   <span className="text-sm text-slate-600">Gesamtbetrag (+8%)</span>
                   <span className="font-semibold">€ {fmt(planPricing.ratenzahlung.totalBrutto)} brutto</span>
@@ -728,12 +742,15 @@ export default function OfferView({
             </div>
 
             {/* Option 2: Miete */}
-            <div className={`p-4 ${showPosLeasing ? 'border-b border-slate-200' : ''}`}>
-              <div className="flex items-center gap-2 mb-3">
-                <span className="bg-red-600 text-white rounded-full w-6 h-6 flex items-center justify-center font-bold" style={{ fontSize: 12 }}>2</span>
-                <span className="font-bold text-slate-800" style={{ fontSize: 14 }}>Miete (+8%)</span>
+            <div className={`p-4 ${showPosLeasing ? 'border-b border-slate-200' : ''}`} data-testid="financing-miete">
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <div className="flex items-center gap-2">
+                  <span className="bg-red-600 text-white rounded-full w-6 h-6 flex items-center justify-center font-bold" style={{ fontSize: 12 }}>2</span>
+                  <span className="font-bold text-slate-800" style={{ fontSize: 14 }}>Miete (+8%)</span>
+                </div>
+                {financingSwitch('miete', 'Miete')}
               </div>
-              <div className="bg-slate-50 rounded-lg p-3 space-y-2">
+              <div className={`bg-slate-50 rounded-lg p-3 space-y-2 ${financingOn.miete ? '' : 'opacity-40'}`}>
                 <div className="flex justify-between items-center">
                   <span className="text-sm text-slate-600">Kaution (einmalig)</span>
                   {locked ? (
@@ -787,12 +804,16 @@ export default function OfferView({
                     <span className="bg-red-600 text-white rounded-full w-6 h-6 flex items-center justify-center font-bold" style={{ fontSize: 12 }}>3</span>
                     <span className="font-bold text-slate-800" style={{ fontSize: 14 }}>Leasing – GRENKE{posLease.available ? ` (${posLease.leasing.termMonths} Monate)` : ''}</span>
                   </div>
-                  {!locked && posLease.available && (
-                    <button type="button" onClick={() => setEditingPosLeasing(true)} className="rounded-md bg-white text-red-700 border border-red-200 px-2 py-0.5 hover:bg-red-50 transition-colors" style={{ fontSize: 10 }}>
-                      Konditionen
-                    </button>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {!locked && posLease.available && financingOn.leasing && (
+                      <button type="button" onClick={() => setEditingPosLeasing(true)} className="rounded-md bg-white text-red-700 border border-red-200 px-2 py-0.5 hover:bg-red-50 transition-colors" style={{ fontSize: 10 }}>
+                        Konditionen
+                      </button>
+                    )}
+                    {financingSwitch('leasing', 'Leasing')}
+                  </div>
                 </div>
+                <div className={financingOn.leasing ? '' : 'opacity-40'}>
                 {!posLease.available ? (
                   <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900" role="note" data-testid="pos-leasing-term-hint">
                     <Info size={16} className="mt-0.5 flex-shrink-0 text-amber-600" />
@@ -828,6 +849,7 @@ export default function OfferView({
                   <p className="text-slate-400" style={{ fontSize: 11 }}>Möglich nach erfolgreicher Bonitätsprüfung.</p>
                 </div>
                 )}
+                </div>
               </div>
             )}
           </>}
@@ -1038,6 +1060,33 @@ export default function OfferView({
         />
       )}
     </div>
+  );
+}
+
+// "Im Angebot" switch on each financing variant. Off = left out of the PDF
+// and the customer's accept page (still shown here, dimmed, for the rep).
+function FinancingSwitch({ on, locked, label, onToggle }) {
+  if (locked) {
+    return on ? null : (
+      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-500" style={{ fontSize: 10 }}>nicht im Angebot</span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={`${label} im Angebot`}
+      onClick={onToggle}
+      title={on ? 'Wird im Angebot (PDF & Annahmeseite) angeboten – klicken zum Ausblenden' : 'Nicht im Angebot – klicken zum Anbieten'}
+      className="flex items-center gap-1.5 text-slate-500 hover:text-slate-700"
+      style={{ fontSize: 11 }}
+    >
+      <span>Im Angebot</span>
+      <span className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${on ? 'bg-red-600' : 'bg-slate-300'}`}>
+        <span className={`inline-block h-3 w-3 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-3.5' : 'translate-x-0.5'}`} />
+      </span>
+    </button>
   );
 }
 

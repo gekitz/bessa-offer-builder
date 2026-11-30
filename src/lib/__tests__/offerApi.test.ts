@@ -117,6 +117,19 @@ describe('saveOffer', () => {
     expect(chain.insert.mock.calls[0][0].offer_data.amortMonths).toBe(16);
   });
 
+  it('persists only the switched-off financing variants', async () => {
+    let chain = makeChain({ data: { id: 'x' }, error: null });
+    fromMock.mockReturnValue(chain);
+    await saveOffer(baseOfferArgs);
+    expect(chain.insert.mock.calls[0][0].offer_data).not.toHaveProperty('financingOptions');
+
+    chain = makeChain({ data: { id: 'x' }, error: null });
+    fromMock.mockReturnValue(chain);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await saveOffer({ ...baseOfferArgs, financingOptions: { ratenzahlung: true, miete: false, leasing: true } } as any);
+    expect(chain.insert.mock.calls[0][0].offer_data.financingOptions).toEqual({ miete: false });
+  });
+
   it('persists laufzeitMonths (contract-term override) only when set', async () => {
     let chain = makeChain({ data: { id: 'x' }, error: null });
     fromMock.mockReturnValue(chain);

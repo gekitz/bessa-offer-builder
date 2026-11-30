@@ -304,6 +304,9 @@ function OfferBuilderPageInner() {
   // PoS Grenke leasing conditions (Finanzierungsoptionen → Option 3); null =
   // GRENKE defaults. See src/lib/posLeasing.ts.
   const [posLeasing, setPosLeasing] = useState(null);
+  // Which financing variants go into the PDF / accept page (switched-off ones
+  // stored as false; null = all offered). See src/lib/financingOptions.ts.
+  const [financingOptions, setFinancingOptions] = useState(null);
   // Brother-only delivery/payment terms — feed the auto-generated Bedingungen.
   const [lieferung, setLieferung] = useState('');
   const [zahlungsziel, setZahlungsziel] = useState('');
@@ -485,6 +488,7 @@ function OfferBuilderPageInner() {
         setSkontoActive(data.skontoActive || false);
         setTakeBack(data.takeBack || null);
         setPosLeasing(data.posLeasing || null);
+        setFinancingOptions(data.financingOptions || null);
         setGlobalTier(data.globalTier || '12mo');
         setOfferType(offer.offer_type || data.offerType || 'pos');
         setLieferung(data.lieferung || '');
@@ -536,6 +540,7 @@ function OfferBuilderPageInner() {
       setSkontoActive(savedOffer.skontoActive || false);
       setTakeBack(savedOffer.takeBack || null);
       setPosLeasing(savedOffer.posLeasing || null);
+      setFinancingOptions(savedOffer.financingOptions || null);
       setGlobalTier(savedOffer.globalTier || '12mo');
       setOfferType(savedOffer.offerType || 'pos');
       setRental(savedOffer.rental || emptyRentalState());
@@ -864,7 +869,7 @@ function OfferBuilderPageInner() {
     return {
       catalog: ALL, cart, cartOrder, customer, creator: creatorInfo, totals, notes, raten,
       amortMonths, laufzeitMonths, kaution,
-      rabattActive, skontoActive, takeBack, posLeasing, finanzOpen, mandatsRef,
+      rabattActive, skontoActive, takeBack, posLeasing, financingOptions, finanzOpen, mandatsRef,
       serviceStartDate, copierOffer, offerType, lieferung, zahlungsziel,
     };
   }
@@ -886,7 +891,7 @@ function OfferBuilderPageInner() {
             creatorName: creatorInfo?.name || creator,
             creatorEmail: creatorInfo?.email || null,
             briefing,
-            cart, globalTier, notes, raten, amortMonths, laufzeitMonths, kaution, finanzOpen, rabattActive, skontoActive, takeBack, posLeasing,
+            cart, globalTier, notes, raten, amortMonths, laufzeitMonths, kaution, finanzOpen, rabattActive, skontoActive, takeBack, posLeasing, financingOptions,
             totalMonthly: persistTotals.monthly,
             totalOnce: persistTotals.once,
             totalPeriod: persistTotals.periodTotal,
@@ -983,6 +988,7 @@ function OfferBuilderPageInner() {
         skontoActive,
         takeBack,
         posLeasing,
+        financingOptions,
         totalMonthly: persistTotals.monthly,
         totalOnce: persistTotals.once,
         totalPeriod: persistTotals.periodTotal,
@@ -1103,6 +1109,7 @@ function OfferBuilderPageInner() {
         skontoActive,
         takeBack,
         posLeasing,
+        financingOptions,
         totalMonthly: persistTotals.monthly,
         totalOnce: persistTotals.once,
         totalPeriod: persistTotals.periodTotal,
@@ -1153,7 +1160,7 @@ function OfferBuilderPageInner() {
         creatorName: creatorInfoForSave?.name || creator,
         creatorEmail: creatorInfoForSave?.email || null,
         briefing,
-        cart, globalTier, notes, raten, amortMonths, laufzeitMonths, kaution, finanzOpen, rabattActive, skontoActive, takeBack, posLeasing,
+        cart, globalTier, notes, raten, amortMonths, laufzeitMonths, kaution, finanzOpen, rabattActive, skontoActive, takeBack, posLeasing, financingOptions,
         totalMonthly: persistTotals.monthly,
         totalOnce: persistTotals.once,
         totalPeriod: persistTotals.periodTotal,
@@ -1287,6 +1294,7 @@ function OfferBuilderPageInner() {
       setSkontoActive(data.skontoActive || false);
       setTakeBack(data.takeBack || null);
       setPosLeasing(data.posLeasing || null);
+      setFinancingOptions(data.financingOptions || null);
       setGlobalTier(data.globalTier || '12mo');
       setOfferType(offer.offer_type || data.offerType || 'pos');
       setLieferung(data.lieferung || '');
@@ -1326,6 +1334,7 @@ function OfferBuilderPageInner() {
     setSkontoActive(false);
     setTakeBack(null);
     setPosLeasing(null);
+    setFinancingOptions(null);
     setGlobalTier('12mo');
     setOfferType(type);
     setLieferung('');
@@ -1626,7 +1635,7 @@ function OfferBuilderPageInner() {
                       cart={cart} copierOffer={copierOffer} customer={customer} setCustomer={setCustomer} creator={creator} setCreator={setCreator} creators={creators} notes={notes} setNotes={setNotes} briefing={briefing} setBriefing={setBriefing}
                       totals={totals} onPrint={handlePrint} onCopy={handleCopy} copied={copied} onCopyLink={handleCopyLink} linkCopied={linkCopied} raten={raten} setRaten={setRaten} amortMonths={amortMonths} laufzeitMonths={laufzeitMonths} setLaufzeitMonths={setLaufzeitMonths} kaution={kaution} setKaution={setKaution} pdfLoading={pdfLoading} finanzOpen={finanzOpen} setFinanzOpen={setFinanzOpen} globalTier={globalTier}
                       rabattActive={rabattActive} setRabattActive={setRabattActive} skontoActive={skontoActive} setSkontoActive={setSkontoActive}
-                      takeBack={takeBack} setTakeBack={setTakeBack} posLeasing={posLeasing} setPosLeasing={setPosLeasing}
+                      takeBack={takeBack} setTakeBack={setTakeBack} posLeasing={posLeasing} setPosLeasing={setPosLeasing} financingOptions={financingOptions} setFinancingOptions={setFinancingOptions}
                       serviceStartDate={serviceStartDate} setServiceStartDate={setServiceStartDate}
                       billingEnabled={billingEnabled}
                       paymentEnabled={paymentEnabled} setPaymentEnabled={setPaymentEnabled}

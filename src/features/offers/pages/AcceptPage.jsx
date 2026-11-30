@@ -6,6 +6,7 @@ import { getOfferByShareCode, acceptOfferWithSignature } from '../../../lib/offe
 import SignaturePad from '../components/SignaturePad';
 import { fmt } from '../../../lib/format';
 import { VAT, computePlanPricing, planBasisFromOffer } from '../../../lib/planPricing';
+import { enabledFinancing } from '../../../lib/financingOptions';
 
 // Muted net + USt line under a gross amount, so the customer can reconcile
 // the debited (gross) figure with the net prices quoted in the email/PDF.
@@ -271,6 +272,9 @@ export default function AcceptPage({ shareCode }) {
   const { raten, months: maxMonths } = basis;
   const { onceBrutto, monthlyBrutto, yearlyBrutto } = pricing.standard;
   const hasPeriod = basis.periodNet > 0;
+  // Variants the rep switched off for this offer aren't offered here (and
+  // stripe-create-checkout refuses them too).
+  const financingOn = enabledFinancing(offer.offer_data?.financingOptions);
 
   async function pickPlan(planId) {
     setSubmittingPlan(planId);
@@ -345,7 +349,7 @@ export default function AcceptPage({ shareCode }) {
           disabled={!!submittingPlan}
           highlight
         />
-        {hasPeriod && (
+        {hasPeriod && financingOn.ratenzahlung && (
           <AcceptPlanCard
             title="Ratenzahlung"
             subtitle={`${raten} Raten, danach Standardtarif`}
@@ -356,7 +360,7 @@ export default function AcceptPage({ shareCode }) {
             disabled={!!submittingPlan}
           />
         )}
-        {hasPeriod && (
+        {hasPeriod && financingOn.miete && (
           <AcceptPlanCard
             title="Miete"
             subtitle={`${maxMonths} Monate Mietvertrag inkl. Hardware`}

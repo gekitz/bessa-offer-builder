@@ -109,4 +109,15 @@ describe('OfferPdfDocument — PoS financing page with Grenke leasing', () => {
     const size = await renderSize({ ...base, isRental: true });
     expect(size).toBeGreaterThan(1000);
   }, 20000);
+
+  it('renders with only some variants switched on (renumbered)', async () => {
+    const size = await renderSize({ ...base, totals: { ...posTotals, maxMonths: 60 }, financingOptions: { ratenzahlung: false } });
+    expect(size).toBeGreaterThan(1000);
+  }, 20000);
+
+  it('omits the financing + SEPA pages when every variant is switched off (smaller PDF)', async () => {
+    const withPages = await renderSize({ ...base });
+    const without = await renderSize({ ...base, financingOptions: { ratenzahlung: false, miete: false, leasing: false } });
+    expect(without).toBeLessThan(withPages);
+  }, 20000);
 });

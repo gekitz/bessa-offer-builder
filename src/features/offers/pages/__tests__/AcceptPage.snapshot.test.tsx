@@ -50,6 +50,19 @@ describe('AcceptPage payment plans (snapshot-only)', () => {
     expect(screen.getByText('Miete wählen')).toBeInTheDocument();
   });
 
+  it('hides the financing plans the rep switched off', async () => {
+    getOfferByShareCode.mockResolvedValue({
+      ...baseOffer,
+      offer_data: { ...baseOffer.offer_data, financingOptions: { miete: false } },
+    });
+
+    render(<AcceptPage shareCode="abc" />);
+
+    expect(await screen.findByText('Standard wählen')).toBeInTheDocument();
+    expect(screen.getByText('Ratenzahlung wählen')).toBeInTheDocument();
+    expect(screen.queryByText('Miete wählen')).not.toBeInTheDocument();
+  });
+
   it('does not crash when acceptSnapshot is missing (guards with zeros)', async () => {
     getOfferByShareCode.mockResolvedValue({
       ...baseOffer,

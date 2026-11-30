@@ -1,6 +1,7 @@
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import Stripe from 'https://esm.sh/stripe@14.21.0?target=deno';
+import { isPlanOffered } from '../_shared/financingOptions.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -36,6 +37,11 @@ serve(async (req: Request) => {
     if (offerErr || !offer) return json({ error: 'Angebot nicht gefunden' }, 404);
     if (offer.accepted_at) return json({ error: 'Angebot wurde bereits angenommen' }, 409);
     if (!offer.customer_email) return json({ error: 'Keine Kunden-E-Mail am Angebot' }, 400);
+    // The rep can switch financing variants off per offer; the accept page
+    // hides them, and this guard stops a direct call from buying one anyway.
+    if (!isPlanOffered(plan, offer.offer_data?.financingOptions)) {
+      return json({ error: 'Diese Zahlungsart wird für dieses Angebot nicht angeboten' }, 400);
+    }
 
     // Reuse Stripe customer if one already exists from a prior attempt
     let customerId = offer.stripe_customer_id as string | null;

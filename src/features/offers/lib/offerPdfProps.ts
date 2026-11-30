@@ -13,6 +13,7 @@ import { countedIds } from '../../../lib/optionGroups';
 import { yearlyServicePerUnit, type Catalog } from '../../../lib/pricing';
 import type { Cart } from '../../../lib/totals';
 import type { LeasingConditions } from '../../../lib/copierOffer';
+import type { FinancingOptions } from '../../../lib/financingOptions';
 
 export interface OfferPdfState {
   catalog: Catalog;
@@ -33,6 +34,8 @@ export interface OfferPdfState {
   skontoActive: boolean;
   takeBack: { name?: string; value?: number } | null;
   posLeasing: LeasingConditions | null;
+  /** Switched-off financing variants (null = all offered). */
+  financingOptions?: FinancingOptions | null;
   finanzOpen: boolean;
   mandatsRef: string;
   serviceStartDate: string | null;
@@ -86,6 +89,7 @@ export function buildOfferPdfProps(s: OfferPdfState) {
     skontoActive: s.skontoActive,
     takeBack: s.takeBack,
     posLeasing: s.posLeasing,
+    financingOptions: s.financingOptions ?? null,
     showFinancing: s.finanzOpen,
     mandatsRef: s.mandatsRef,
     serviceStartDate: s.serviceStartDate,
