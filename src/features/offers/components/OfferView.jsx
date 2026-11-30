@@ -58,6 +58,8 @@ import { listGroups, countedIds } from '../../../lib/optionGroups';
 import { fmt } from '../../../lib/format';
 import { computeDiscounts, SKONTO_DAYS } from '../../../lib/discounts';
 import { computePlanPricing, defaultMieteKaution } from '../../../lib/planPricing';
+import { buildCopierOffer } from '../../../lib/copierOffer';
+import { computePosLeasing, compactLeasingConditions } from '../../../lib/posLeasing';
 
 export default function OfferView({
   cart,
@@ -94,6 +96,8 @@ export default function OfferView({
   setSkontoActive,
   takeBack = null,
   setTakeBack = () => {},
+  posLeasing = null,
+  setPosLeasing = () => {},
   serviceStartDate,
   setServiceStartDate,
   billingEnabled = false,
@@ -125,6 +129,7 @@ export default function OfferView({
   const [showCustomerPicker, setShowCustomerPicker] = useState(false);
   const [editingItem, setEditingItem] = useState(null); // { id, item, cartItem, monthly }
   const [editingLeasingId, setEditingLeasingId] = useState(null);
+  const [editingPosLeasing, setEditingPosLeasing] = useState(false);
   const [editingPricesId, setEditingPricesId] = useState(null);
   const [editingTerms, setEditingTerms] = useState(false);
   // A Sharp/MFP offer renders its own copier summary instead of the PoS
@@ -199,6 +204,11 @@ export default function OfferView({
     kaution: kaution ?? undefined,
     raten,
   });
+  // Option 3: Grenke leasing on PoS offers — one-time + monthly × lease term
+  // (see src/lib/posLeasing.ts). Not offered on rentals.
+  const posLeasingBasis = { monthlyNet: totals.monthly, onceNet: totals.once, yearlyNet: totals.yearly, rabattActive, takeBack: takeBackNet };
+  const posLease = computePosLeasing(posLeasingBasis, posLeasing);
+  const showPosLeasing = !isRental && posLease.financedBase > 0;
 
   // Chips shown next to a line item: option-group membership and/or the
   // "optional add-on" marker.
@@ -717,7 +727,7 @@ export default function OfferView({
             </div>
 
             {/* Option 2: Miete */}
-            <div className="p-4">
+            <div className={`p-4 ${showPosLeasing ? 'border-b border-slate-200' : ''}`}>
               <div className="flex items-center gap-2 mb-3">
                 <span className="bg-red-600 text-white rounded-full w-6 h-6 flex items-center justify-center font-bold" style={{ fontSize: 12 }}>2</span>
                 <span className="font-bold text-slate-800" style={{ fontSize: 14 }}>Miete (+8%)</span>
@@ -767,6 +777,51 @@ export default function OfferView({
                 )}
               </div>
             </div>
+
+            {/* Option 3: Leasing (GRENKE) — informational, needs a Bonitätsprüfung */}
+            {showPosLeasing && (
+              <div className="p-4" data-testid="pos-leasing-option">
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <div className="flex items-center gap-2">
+                    <span className="bg-red-600 text-white rounded-full w-6 h-6 flex items-center justify-center font-bold" style={{ fontSize: 12 }}>3</span>
+                    <span className="font-bold text-slate-800" style={{ fontSize: 14 }}>Leasing – GRENKE ({posLease.leasing.termMonths} Monate)</span>
+                  </div>
+                  {!locked && (
+                    <button type="button" onClick={() => setEditingPosLeasing(true)} className="rounded-md bg-white text-red-700 border border-red-200 px-2 py-0.5 hover:bg-red-50 transition-colors" style={{ fontSize: 10 }}>
+                      Konditionen
+                    </button>
+                  )}
+                </div>
+                <div className="bg-slate-50 rounded-lg p-3 space-y-2">
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm text-slate-600">Finanzierter Betrag</span>
+                    <span className="font-semibold">€ {fmt(posLease.financedBase)} netto</span>
+                  </div>
+                  <div className="text-xs text-slate-400 -mt-1">
+                    (einmalig{totals.monthly > 0 ? ` + monatlich × ${posLease.leasing.termMonths}` : ''}{totals.yearly > 0 ? ` + Wartung ${posLease.leasing.termMonths / 12} Jahre` : ''}{rabattActive ? ', inkl. 2% Rabatt' : ''}{takeBackNet > 0 ? ', abzgl. Rücknahme' : ''}{posLease.leasing.mietsonderzahlung > 0 ? ', abzgl. Mietsonderzahlung' : ''})
+                  </div>
+                  <div className="flex justify-between items-center pt-2 border-t border-slate-200">
+                    <span className="text-sm text-slate-600">Monatliche Leasingrate</span>
+                    <span className="font-semibold text-red-700">€ {fmt(posLease.leasing.rate)}/Monat netto{posLease.leasing.rateOverridden ? ' (manuell)' : ''}</span>
+                  </div>
+                  <div className="flex justify-between text-xs text-slate-500">
+                    <span>Restwert ({posLease.leasing.restwertPercent}%)</span><span>€ {fmt(posLease.leasing.restwert)}</span>
+                  </div>
+                  <div className="flex justify-between text-xs text-slate-500">
+                    <span>Bearbeitungsgebühr (einmalig)</span><span>€ {fmt(posLease.leasing.bearbeitungsgebuehr)}</span>
+                  </div>
+                  <div className="flex justify-between text-xs text-slate-500">
+                    <span>Vertragsgebühr (1%)</span><span>€ {fmt(posLease.leasing.vertragsgebuehr)}</span>
+                  </div>
+                  {posLease.leasing.mietsonderzahlung > 0 && (
+                    <div className="flex justify-between text-xs text-slate-500">
+                      <span>Mietsonderzahlung</span><span>€ {fmt(posLease.leasing.mietsonderzahlung)}</span>
+                    </div>
+                  )}
+                  <p className="text-slate-400" style={{ fontSize: 11 }}>Möglich nach erfolgreicher Bonitätsprüfung.</p>
+                </div>
+              </div>
+            )}
           </>}
         </div>
       )}
@@ -926,8 +981,8 @@ export default function OfferView({
 
       {editingLeasingId && ALL[editingLeasingId] && (
         <LeasingConditionsModal
-          item={ALL[editingLeasingId]}
-          cartItem={cart[editingLeasingId] || {}}
+          conditions={cart[editingLeasingId] || {}}
+          preview={(c) => buildCopierOffer({ ...cart, [editingLeasingId]: { ...cart[editingLeasingId], ...c } }, ALL, { takeBack }).leasing}
           onClose={() => setEditingLeasingId(null)}
           onSave={(patch) => {
             onCopierField(editingLeasingId, patch);
@@ -944,6 +999,18 @@ export default function OfferView({
           onSave={(patch) => {
             onCopierField(editingPricesId, patch);
             setEditingPricesId(null);
+          }}
+        />
+      )}
+
+      {editingPosLeasing && (
+        <LeasingConditionsModal
+          conditions={posLeasing}
+          preview={(c) => computePosLeasing(posLeasingBasis, c).leasing}
+          onClose={() => setEditingPosLeasing(false)}
+          onSave={(c) => {
+            setPosLeasing(compactLeasingConditions(c));
+            setEditingPosLeasing(false);
           }}
         />
       )}
@@ -1028,7 +1095,7 @@ function CopierSummary({ copierOffer, onEditLine, onEditLeasing, onEditPrices })
         </div>
         <div className="p-4 space-y-1.5">
           <div className="flex justify-between text-sm"><span className="text-slate-600">Monatliche Leasingrate</span><span className="font-bold text-red-700">€ {fmt(leasing.rate)}/Mo {leasing.rateOverridden ? '(manuell)' : ''}</span></div>
-          <div className="flex justify-between text-sm"><span className="text-slate-500">Restwert (5%)</span><span>€ {fmt(leasing.restwert)}</span></div>
+          <div className="flex justify-between text-sm"><span className="text-slate-500">Restwert ({leasing.restwertPercent}%)</span><span>€ {fmt(leasing.restwert)}</span></div>
           <div className="flex justify-between text-sm"><span className="text-slate-500">Bearbeitungsgebühr (einmalig)</span><span>€ {fmt(leasing.bearbeitungsgebuehr)}</span></div>
           <div className="flex justify-between text-sm"><span className="text-slate-500">Vertragsgebühr (1%)</span><span>€ {fmt(leasing.vertragsgebuehr)}</span></div>
           {leasing.mietsonderzahlung > 0 && (

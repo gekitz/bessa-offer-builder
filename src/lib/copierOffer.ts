@@ -40,6 +40,54 @@ export const GRENKE = {
   vertragsgebuehrPercent: 1, // % of Auftragssumme (the financed base)
 } as const;
 
+/** Per-offer Grenke leasing conditions. Every field is optional — absent means
+ *  "use the GRENKE default". Same field names as on the copier CartItem, so a
+ *  copier device entry IS a LeasingConditions; PoS offers keep one offer-level
+ *  object (see posLeasing.ts). */
+export type LeasingConditions = Pick<
+  CartItem,
+  | 'leasingTermMonths'
+  | 'leasingFactorOverride'
+  | 'restwertPercentOverride'
+  | 'bearbeitungsgebuehrOverride'
+  | 'mietsonderzahlung'
+  | 'leasingRateOverride'
+>;
+
+/** Lease term from the conditions (default GRENKE.termMonths). */
+export function leasingTermOf(c: LeasingConditions | null | undefined): number {
+  return numOr0(c?.leasingTermMonths) || GRENKE.termMonths;
+}
+
+/**
+ * The Grenke leasing computation, shared by copier (Sharp) and PoS offers.
+ * `financedBase` is the net amount Grenke finances (already net of trade-ins
+ * and the Mietsonderzahlung). Conditions default to the GRENKE config: term →
+ * its known factor; the factor itself; the Restwert % and Bearbeitungsgebühr
+ * (printed terms); and finally the absolute rate, which wins over the factor.
+ */
+export function computeGrenkeLeasing(financedBase: number, c: LeasingConditions | null | undefined): LeasingTerms {
+  const cond = c ?? {};
+  const isNum = (n: number | undefined | null): n is number => n != null && Number.isFinite(n);
+  const termMonths = leasingTermOf(cond);
+  const factorForTerm = (GRENKE.factorByTerm as Record<number, number>)[termMonths] ?? GRENKE.factor;
+  const factor = isNum(cond.leasingFactorOverride) ? cond.leasingFactorOverride : factorForTerm;
+  const restwertPercent = isNum(cond.restwertPercentOverride) ? cond.restwertPercentOverride : GRENKE.restwertPercent;
+  const bearbeitungsgebuehr = isNum(cond.bearbeitungsgebuehrOverride) ? cond.bearbeitungsgebuehrOverride : GRENKE.bearbeitungsgebuehr;
+  const rateOverridden = isNum(cond.leasingRateOverride);
+  return {
+    rate: rateOverridden ? round2(cond.leasingRateOverride as number) : round2(financedBase * factor),
+    rateOverridden,
+    termMonths,
+    factor,
+    restwert: round2((financedBase * restwertPercent) / 100),
+    restwertPercent,
+    bearbeitungsgebuehr,
+    vertragsgebuehr: round2((financedBase * GRENKE.vertragsgebuehrPercent) / 100),
+    mietsonderzahlung: numOr0(cond.mietsonderzahlung),
+  };
+}
+
 export type CopierLineKind = 'device' | 'included' | 'accessory' | 'uhg' | 'install' | 'tradein';
 
 export interface CopierLine {
@@ -74,6 +122,8 @@ export interface LeasingTerms {
   termMonths: number;
   factor: number;
   restwert: number;
+  /** Restwert in percent of the financed base (default 5). */
+  restwertPercent: number;
   bearbeitungsgebuehr: number;
   vertragsgebuehr: number;
   mietsonderzahlung: number;
@@ -215,35 +265,10 @@ export function buildCopierOffer(cart: Cart, catalog: Catalog, opts: CopierOffer
   const gross = round2(net + vat);
 
   // --- Leasing ---
-  // Conditions default to the GRENKE config but are overridable per offer (read
-  // off the primary device): term → its known factor; the factor itself; the
-  // Restwert % and Bearbeitungsgebühr (printed terms); the Mietsonderzahlung;
-  // and finally the absolute rate, which wins over the factor computation.
+  // Conditions are read off the primary device (whole-offer settings); the
+  // shared Grenke computation turns them into the rate + printed terms.
   const financedBase = round2(assetBase - tradeInTotal - mietsonderzahlung);
-  const termMonths = numOr0(primary.leasingTermMonths) || GRENKE.termMonths;
-  const factorForTerm = (GRENKE.factorByTerm as Record<number, number>)[termMonths] ?? GRENKE.factor;
-  const factor = primary.leasingFactorOverride != null && Number.isFinite(primary.leasingFactorOverride)
-    ? primary.leasingFactorOverride
-    : factorForTerm;
-  const restwertPercent = primary.restwertPercentOverride != null && Number.isFinite(primary.restwertPercentOverride)
-    ? primary.restwertPercentOverride
-    : GRENKE.restwertPercent;
-  const bearbeitungsgebuehr = primary.bearbeitungsgebuehrOverride != null && Number.isFinite(primary.bearbeitungsgebuehrOverride)
-    ? primary.bearbeitungsgebuehrOverride
-    : GRENKE.bearbeitungsgebuehr;
-  const computedRate = round2(financedBase * factor);
-  const override = primary.leasingRateOverride;
-  const rateOverridden = override != null && Number.isFinite(override);
-  const leasing: LeasingTerms = {
-    rate: rateOverridden ? round2(override as number) : computedRate,
-    rateOverridden,
-    termMonths,
-    factor,
-    restwert: round2((financedBase * restwertPercent) / 100),
-    bearbeitungsgebuehr,
-    vertragsgebuehr: round2((financedBase * GRENKE.vertragsgebuehrPercent) / 100),
-    mietsonderzahlung,
-  };
+  const leasing = computeGrenkeLeasing(financedBase, primary);
 
   const maintenance: MaintenanceRates[] = devices.map((d) => ({
     id: d.id,
@@ -296,6 +321,7 @@ function emptyOffer(): CopierOffer {
       termMonths: GRENKE.termMonths,
       factor: GRENKE.factor,
       restwert: 0,
+      restwertPercent: GRENKE.restwertPercent,
       bearbeitungsgebuehr: GRENKE.bearbeitungsgebuehr,
       vertragsgebuehr: 0,
       mietsonderzahlung: 0,
