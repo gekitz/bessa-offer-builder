@@ -2,9 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Check, X } from 'lucide-react';
 import Select from '../../../../components/Select';
 import { fmt } from '../../../../lib/format';
-import type { Item } from '../../../../lib/pricing';
-import type { CartItem } from '../../../../lib/totals';
-import { buildCopierOffer, GRENKE } from '../../../../lib/copierOffer';
+import { GRENKE, type LeasingConditions, type LeasingTerms } from '../../../../lib/copierOffer';
 
 // Per-offer Grenke leasing conditions. Everything defaults to the GRENKE
 // config; the rep overrides only what deviates. The rate is computed from the
@@ -21,26 +19,30 @@ const factorPctForTerm = (term: number): number =>
   ((GRENKE.factorByTerm as Record<number, number>)[term] ?? GRENKE.factor) * 100;
 
 interface Props {
-  item: Item;
-  cartItem: CartItem;
-  onSave: (patch: Partial<CartItem>) => void;
+  /** Current conditions (a copier device cart entry or the PoS offer-level object). */
+  conditions: LeasingConditions | null | undefined;
+  /** Live preview: the leasing terms these conditions would produce. Supplied by
+   *  the caller since the financed base differs (copier vs. PoS). */
+  preview: (conditions: LeasingConditions) => LeasingTerms;
+  onSave: (conditions: LeasingConditions) => void;
   onClose: () => void;
 }
 
-export default function LeasingConditionsModal({ item, cartItem, onSave, onClose }: Props) {
-  const initialTerm = cartItem.leasingTermMonths || GRENKE.termMonths;
+export default function LeasingConditionsModal({ conditions, preview: computePreview, onSave, onClose }: Props) {
+  const initial: LeasingConditions = conditions ?? {};
+  const initialTerm = initial.leasingTermMonths || GRENKE.termMonths;
   const [term, setTerm] = useState(String(initialTerm));
   const [factorPct, setFactorPct] = useState(
     String(
-      cartItem.leasingFactorOverride != null
-        ? cartItem.leasingFactorOverride * 100
+      initial.leasingFactorOverride != null
+        ? initial.leasingFactorOverride * 100
         : factorPctForTerm(initialTerm),
     ),
   );
-  const [restwertPct, setRestwertPct] = useState(String(cartItem.restwertPercentOverride ?? GRENKE.restwertPercent));
-  const [bearbeitung, setBearbeitung] = useState(String(cartItem.bearbeitungsgebuehrOverride ?? GRENKE.bearbeitungsgebuehr));
-  const [mietsonder, setMietsonder] = useState(cartItem.mietsonderzahlung ? String(cartItem.mietsonderzahlung) : '');
-  const [rateOverride, setRateOverride] = useState(cartItem.leasingRateOverride != null ? String(cartItem.leasingRateOverride) : '');
+  const [restwertPct, setRestwertPct] = useState(String(initial.restwertPercentOverride ?? GRENKE.restwertPercent));
+  const [bearbeitung, setBearbeitung] = useState(String(initial.bearbeitungsgebuehrOverride ?? GRENKE.bearbeitungsgebuehr));
+  const [mietsonder, setMietsonder] = useState(initial.mietsonderzahlung ? String(initial.mietsonderzahlung) : '');
+  const [rateOverride, setRateOverride] = useState(initial.leasingRateOverride != null ? String(initial.leasingRateOverride) : '');
 
   // Switching the term resets the factor to that term's known default — a term
   // change implies a different factor, so we don't keep a stale one.
@@ -53,10 +55,7 @@ export default function LeasingConditionsModal({ item, cartItem, onSave, onClose
   const factorDec = Number(factorPct) / 100;
 
   // Live preview via the same engine the offer uses.
-  const probe: CartItem = {
-    ...cartItem,
-    qty: cartItem.qty || 1,
-    saleMode: 'leasing',
+  const probe: LeasingConditions = {
     leasingTermMonths: Number(term),
     leasingFactorOverride: Number.isFinite(factorDec) ? factorDec : undefined,
     restwertPercentOverride: num(restwertPct),
@@ -64,7 +63,7 @@ export default function LeasingConditionsModal({ item, cartItem, onSave, onClose
     mietsonderzahlung: num(mietsonder),
     leasingRateOverride: num(rateOverride),
   };
-  const preview = buildCopierOffer({ [item.id]: probe }, { [item.id]: item }).leasing;
+  const preview = computePreview(probe);
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();

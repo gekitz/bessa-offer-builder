@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 
 // Save or update an offer
-export async function saveOffer({ id, customer, creator, creatorName, creatorEmail, cart, globalTier, notes, raten, finanzOpen, rabattActive = false, skontoActive = false, takeBack = null, totalMonthly, totalOnce, totalPeriod, mandatsRef, customItems, cartOrder, serviceStartDate, briefing, offerType = 'pos', lieferung = undefined, zahlungsziel = undefined, rental = null, paymentEnabled = false, acceptSnapshot = undefined, lineSnapshot = undefined }) {
+export async function saveOffer({ id, customer, creator, creatorName, creatorEmail, cart, globalTier, notes, raten, finanzOpen, rabattActive = false, skontoActive = false, takeBack = null, posLeasing = null, totalMonthly, totalOnce, totalPeriod, mandatsRef, customItems, cartOrder, serviceStartDate, briefing, offerType = 'pos', lieferung = undefined, zahlungsziel = undefined, rental = null, paymentEnabled = false, acceptSnapshot = undefined, lineSnapshot = undefined }) {
   if (!supabase) throw new Error('Supabase nicht konfiguriert');
 
   // offer_type lives in a top-level column (source of truth for the
@@ -11,6 +11,8 @@ export async function saveOffer({ id, customer, creator, creatorName, creatorEma
   // Hardware take-back (Hardware-Rücknahme) — a net credit for used hardware
   // handed back. Persisted only when set so untouched offers stay unchanged.
   if (takeBack && Number(takeBack.value) > 0) offerData.takeBack = { name: takeBack.name || '', value: Number(takeBack.value) };
+  // PoS Grenke leasing conditions — only deviations from the GRENKE defaults.
+  if (posLeasing && Object.keys(posLeasing).length > 0) offerData.posLeasing = posLeasing;
   // Brother-only delivery/payment picks — persisted so the auto-terms restore
   // on reload. Omitted for other offer types (they use the fixed defaults).
   if (lieferung) offerData.lieferung = lieferung;

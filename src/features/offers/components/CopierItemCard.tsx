@@ -172,8 +172,8 @@ export default function CopierItemCard({ item, cartItem, onAddCopier, onRemove, 
 
       {leasingOpen && cartItem && (
         <LeasingConditionsModal
-          item={item}
-          cartItem={cartItem}
+          conditions={cartItem}
+          preview={(c) => buildCopierOffer({ [item.id]: { ...cartItem, qty: cartItem.qty || 1, ...c } }, { [item.id]: item }).leasing}
           onClose={() => setLeasingOpen(false)}
           onSave={(p) => { patch(p); setLeasingOpen(false); }}
         />

@@ -36,17 +36,15 @@ import { supabase } from '../../../lib/supabase';
 import { generateAcceptQr } from '../../../lib/qr';
 import { useAuth } from '../../../lib/auth';
 import { TIERS, TIER_LABEL_OFFER, TIER_SHORT } from '../../../data/tiers';
-import { computeAutoTerms } from '../../../data/autoTermRules';
 import {
   isMonthly,
   price,
-  yearlyServicePerUnit,
 } from '../../../lib/pricing';
 import { computeTotals } from '../../../lib/totals';
 import { buildCopierOffer, copierPersistTotals } from '../../../lib/copierOffer';
 import { computeDiscounts, SKONTO_DAYS } from '../../../lib/discounts';
-import { buildLineItems } from '../../../lib/offerLineItems';
-import { applyOptionGroup, countedIds } from '../../../lib/optionGroups';
+import { buildOfferPdfProps } from '../lib/offerPdfProps';
+import { applyOptionGroup } from '../../../lib/optionGroups';
 import {
   COMPANY_DEFAULT,
   BESSA,
@@ -152,31 +150,6 @@ function builderTabsFor(offerType, locked = false) {
 // First product tab to land on for a given offer type.
 const FIRST_TAB = { pos: 'bessa', sharp: 'sharp', brother: 'brother', rental: 'leihstellung' };
 
-// Build wartung rows for PDF rendering from filtered cart entries.
-// Non-selected option-group alternatives are skipped — only the counted member
-// contributes its yearly Wartung, matching computeTotals.
-function buildWartungItems(entries) {
-  const counted = countedIds(Object.fromEntries(entries));
-  return entries
-    .filter(([id]) => ALL[id]?.servicePercent > 0 && counted.has(id))
-    .map(([id, c]) => {
-      const item = ALL[id];
-      const fullQty = c.qty || 0;
-      const discQty = c.discountQty || 0;
-      const totalQty = fullQty + discQty;
-      const unit = yearlyServicePerUnit(item);
-      return {
-        id,
-        qty: fullQty,
-        discountQty: discQty,
-        code: item.code || '',
-        name: item.name,
-        servicePercent: item.servicePercent,
-        wartungUnit: unit,
-        wartungLine: unit * totalQty,
-      };
-    });
-}
 
 // Gate the builder on the first catalog-hydrate attempt: the product catalog
 // comes from the DB (single source of truth), so we wait for it before
@@ -300,6 +273,9 @@ function OfferBuilderPageInner() {
   // hardware handed back by the customer, deducted from the offer total. null
   // when off. See src/lib/discounts.ts / copierOffer.ts.
   const [takeBack, setTakeBack] = useState(null);
+  // PoS Grenke leasing conditions (Finanzierungsoptionen → Option 3); null =
+  // GRENKE defaults. See src/lib/posLeasing.ts.
+  const [posLeasing, setPosLeasing] = useState(null);
   // Brother-only delivery/payment terms — feed the auto-generated Bedingungen.
   const [lieferung, setLieferung] = useState('');
   const [zahlungsziel, setZahlungsziel] = useState('');
@@ -478,6 +454,7 @@ function OfferBuilderPageInner() {
         setRabattActive(data.rabattActive || false);
         setSkontoActive(data.skontoActive || false);
         setTakeBack(data.takeBack || null);
+        setPosLeasing(data.posLeasing || null);
         setGlobalTier(data.globalTier || '12mo');
         setOfferType(offer.offer_type || data.offerType || 'pos');
         setLieferung(data.lieferung || '');
@@ -526,6 +503,7 @@ function OfferBuilderPageInner() {
       setRabattActive(savedOffer.rabattActive || false);
       setSkontoActive(savedOffer.skontoActive || false);
       setTakeBack(savedOffer.takeBack || null);
+      setPosLeasing(savedOffer.posLeasing || null);
       setGlobalTier(savedOffer.globalTier || '12mo');
       setOfferType(savedOffer.offerType || 'pos');
       setRental(savedOffer.rental || emptyRentalState());
@@ -848,15 +826,19 @@ function OfferBuilderPageInner() {
     return lines.join('\n');
   }
 
+  // Everything the offer PDF needs from builder state — shared by Drucken,
+  // Senden and Unterschreiben so the three PDFs can never drift apart.
+  function pdfState(creatorInfo) {
+    return {
+      catalog: ALL, cart, cartOrder, customer, creator: creatorInfo, totals, notes, raten,
+      rabattActive, skontoActive, takeBack, posLeasing, finanzOpen, mandatsRef,
+      serviceStartDate, copierOffer, offerType, lieferung, zahlungsziel,
+    };
+  }
+
   async function handlePrint() {
     setPdfLoading(true);
     try {
-      const validEntries = orderedCartEntries(cart, cartOrder).filter(([id]) => ALL[id]);
-      const { monthlyItems, onceItems } = buildLineItems(validEntries, ALL);
-
-      const wartungItems = buildWartungItems(validEntries);
-      const autoTerms = computeAutoTerms(cart, { offerType, lieferung, zahlungsziel });
-
       const creatorInfo = creatorFor(creator);
 
       // Ensure the offer is saved and has a share_code so the QR accept URL works
@@ -871,7 +853,7 @@ function OfferBuilderPageInner() {
             creatorName: creatorInfo?.name || creator,
             creatorEmail: creatorInfo?.email || null,
             briefing,
-            cart, globalTier, notes, raten, finanzOpen, rabattActive, skontoActive, takeBack,
+            cart, globalTier, notes, raten, finanzOpen, rabattActive, skontoActive, takeBack, posLeasing,
             totalMonthly: persistTotals.monthly,
             totalOnce: persistTotals.once,
             totalPeriod: persistTotals.periodTotal,
@@ -900,25 +882,8 @@ function OfferBuilderPageInner() {
 
       const acceptQrDataUrl = acceptEnabled ? await generateAcceptQr(effectiveShareCode) : null;
       const pdfBlob = await generateOfferPdfBlob({
-        customer,
-        monthlyItems,
-        onceItems,
-        wartungItems,
-        autoTerms,
-        totals,
-        notes,
-        raten,
-        rabattActive,
-        skontoActive,
-        takeBack,
-        showFinancing: finanzOpen,
-        creator: creatorInfo,
-        mandatsRef,
+        ...buildOfferPdfProps(pdfState(creatorInfo)),
         acceptQrDataUrl,
-        serviceStartDate,
-        copierOffer,
-        isRental: offerType === 'rental',
-        offerType,
       });
       const blob = new Blob([pdfBlob], { type: 'application/pdf' });
 
@@ -981,6 +946,7 @@ function OfferBuilderPageInner() {
         rabattActive,
         skontoActive,
         takeBack,
+        posLeasing,
         totalMonthly: persistTotals.monthly,
         totalOnce: persistTotals.once,
         totalPeriod: persistTotals.periodTotal,
@@ -1097,6 +1063,7 @@ function OfferBuilderPageInner() {
         rabattActive,
         skontoActive,
         takeBack,
+        posLeasing,
         totalMonthly: persistTotals.monthly,
         totalOnce: persistTotals.once,
         totalPeriod: persistTotals.periodTotal,
@@ -1147,7 +1114,7 @@ function OfferBuilderPageInner() {
         creatorName: creatorInfoForSave?.name || creator,
         creatorEmail: creatorInfoForSave?.email || null,
         briefing,
-        cart, globalTier, notes, raten, finanzOpen, rabattActive, skontoActive, takeBack,
+        cart, globalTier, notes, raten, finanzOpen, rabattActive, skontoActive, takeBack, posLeasing,
         totalMonthly: persistTotals.monthly,
         totalOnce: persistTotals.once,
         totalPeriod: persistTotals.periodTotal,
@@ -1178,12 +1145,6 @@ function OfferBuilderPageInner() {
     setSending(true);
     try {
       const creatorInfo = creatorFor(creator);
-      const validSendEntries = orderedCartEntries(cart, cartOrder).filter(([id]) => ALL[id]);
-      const { monthlyItems, onceItems } = buildLineItems(validSendEntries, ALL);
-
-      const wartungItems = buildWartungItems(validSendEntries);
-      const autoTerms = computeAutoTerms(cart, { offerType, lieferung, zahlungsziel });
-
       // Ensure a share_code exists so the accept URL works (only needed when billing is enabled)
       let effectiveShareCode = shareCode;
       if (acceptEnabled && !effectiveShareCode) {
@@ -1193,12 +1154,8 @@ function OfferBuilderPageInner() {
       }
       const acceptQrDataUrl = acceptEnabled ? await generateAcceptQr(effectiveShareCode) : null;
       const pdfBlob = await generateOfferPdfBlob({
-        customer, monthlyItems, onceItems, wartungItems, autoTerms,
-        totals, notes, raten, rabattActive, skontoActive, takeBack,
-        showFinancing: finanzOpen, creator: creatorInfo,
-        mandatsRef, acceptQrDataUrl, serviceStartDate, copierOffer,
-        isRental: offerType === 'rental',
-        offerType,
+        ...buildOfferPdfProps(pdfState(creatorInfo)),
+        acceptQrDataUrl,
       });
 
       const buffer = await pdfBlob.arrayBuffer();
@@ -1229,20 +1186,11 @@ function OfferBuilderPageInner() {
   async function handleSign(signatures) {
     if (offerLocked) return;
     const creatorInfo = creatorFor(creator);
-    const validSignEntries = orderedCartEntries(cart, cartOrder).filter(([id]) => ALL[id]);
-    const { monthlyItems, onceItems } = buildLineItems(validSignEntries, ALL);
-
-    const wartungItems = buildWartungItems(validSignEntries);
-    const autoTerms = computeAutoTerms(cart);
-
     const acceptQrDataUrl = acceptEnabled ? await generateAcceptQr(shareCode) : null;
     const pdfBlob = await generateOfferPdfBlob({
-      customer, monthlyItems, onceItems, wartungItems, autoTerms,
-      totals, notes, raten,
-      showFinancing: finanzOpen, creator: creatorInfo,
-      mandatsRef, signatures, acceptQrDataUrl, serviceStartDate, copierOffer,
-      isRental: offerType === 'rental',
-      offerType,
+      ...buildOfferPdfProps(pdfState(creatorInfo)),
+      signatures,
+      acceptQrDataUrl,
     });
     const blob = new Blob([pdfBlob], { type: 'application/pdf' });
 
@@ -1297,6 +1245,7 @@ function OfferBuilderPageInner() {
       setRabattActive(data.rabattActive || false);
       setSkontoActive(data.skontoActive || false);
       setTakeBack(data.takeBack || null);
+      setPosLeasing(data.posLeasing || null);
       setGlobalTier(data.globalTier || '12mo');
       setOfferType(offer.offer_type || data.offerType || 'pos');
       setLieferung(data.lieferung || '');
@@ -1333,6 +1282,7 @@ function OfferBuilderPageInner() {
     setRabattActive(false);
     setSkontoActive(false);
     setTakeBack(null);
+    setPosLeasing(null);
     setGlobalTier('12mo');
     setOfferType(type);
     setLieferung('');
@@ -1620,7 +1570,7 @@ function OfferBuilderPageInner() {
                       cart={cart} copierOffer={copierOffer} customer={customer} setCustomer={setCustomer} creator={creator} setCreator={setCreator} creators={creators} notes={notes} setNotes={setNotes} briefing={briefing} setBriefing={setBriefing}
                       totals={totals} onPrint={handlePrint} onCopy={handleCopy} copied={copied} onCopyLink={handleCopyLink} linkCopied={linkCopied} raten={raten} setRaten={setRaten} pdfLoading={pdfLoading} finanzOpen={finanzOpen} setFinanzOpen={setFinanzOpen} globalTier={globalTier}
                       rabattActive={rabattActive} setRabattActive={setRabattActive} skontoActive={skontoActive} setSkontoActive={setSkontoActive}
-                      takeBack={takeBack} setTakeBack={setTakeBack}
+                      takeBack={takeBack} setTakeBack={setTakeBack} posLeasing={posLeasing} setPosLeasing={setPosLeasing}
                       serviceStartDate={serviceStartDate} setServiceStartDate={setServiceStartDate}
                       billingEnabled={billingEnabled}
                       paymentEnabled={paymentEnabled} setPaymentEnabled={setPaymentEnabled}

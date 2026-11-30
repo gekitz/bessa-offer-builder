@@ -85,3 +85,23 @@ describe('OfferPdfDocument — Sharp/copier branch', () => {
     expect(size).toBeGreaterThan(1000);
   }, 20000);
 });
+
+describe('OfferPdfDocument — PoS financing page with Grenke leasing', () => {
+  const posTotals = { monthly: 49, once: 2000, yearly: 0, periodMonthly: 588, periodTotal: 2588, maxMonths: 12 };
+  const base = {
+    customer,
+    monthlyItems: [{ id: 'x', qty: 1, discountQty: 0, code: '100', name: 'Mobile Kassa', type: 'm', tier: '12mo', unitPrice: 49, discountPrice: 49, hasDiscount: false, lineTotal: 49, monthly: true }],
+    onceItems: [], wartungItems: [], autoTerms: [],
+    totals: posTotals, notes: '', raten: 12, showFinancing: true,
+  };
+
+  it('renders the financing page with the leasing option (36 months, Mietsonderzahlung)', async () => {
+    const size = await renderSize({ ...base, posLeasing: { leasingTermMonths: 36, mietsonderzahlung: 200 } });
+    expect(size).toBeGreaterThan(1000);
+  }, 20000);
+
+  it('renders a rental offer financing page without the leasing option', async () => {
+    const size = await renderSize({ ...base, isRental: true });
+    expect(size).toBeGreaterThan(1000);
+  }, 20000);
+});

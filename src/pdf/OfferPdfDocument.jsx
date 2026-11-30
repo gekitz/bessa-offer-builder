@@ -11,6 +11,7 @@ import kitzLogo from '/kitz-logo.png';
 import { TIER_LABEL, TIER_MONTHS } from '../data/tiers';
 import { computeDiscounts, SKONTO_DAYS } from '../lib/discounts';
 import { computePlanPricing } from '../lib/planPricing';
+import { computePosLeasing } from '../lib/posLeasing';
 
 // Format number to German locale
 const fmt = (n) =>
@@ -569,7 +570,7 @@ function SignatureSection({ signature, signedAt }) {
 // Financing section component. `pricing` comes from the shared
 // computePlanPricing module — the same figures the accept page shows and
 // stripe-complete-acceptance charges.
-function FinancingSection({ pricing, raten }) {
+function FinancingSection({ pricing, raten, lease = null, hasMonthly = false, hasYearly = false }) {
   const totalWithInterest = pricing.ratenzahlung.totalBrutto;
   const downPayment = pricing.ratenzahlung.anzahlungBrutto;
   const perRate = pricing.ratenzahlung.ratePerMonthBrutto;
@@ -602,7 +603,7 @@ function FinancingSection({ pricing, raten }) {
       </View>
 
       {/* Option 2: Miete */}
-      <View style={styles.financingOptionLast}>
+      <View style={lease ? styles.financingOption : styles.financingOptionLast}>
         <Text style={styles.financingOptionTitle}>Option 2: Miete (+8%)</Text>
         <View style={styles.financingRow}>
           <Text style={styles.financingLabel}>Kaution (einmalig)</Text>
@@ -615,6 +616,46 @@ function FinancingSection({ pricing, raten }) {
           <Text style={styles.financingValue}>{fmt(monthlyRent)}/Monat brutto</Text>
         </View>
       </View>
+
+      {/* Option 3: Leasing (GRENKE) — net figures, subject to Bonitätsprüfung */}
+      {lease && (
+        <View style={styles.financingOptionLast}>
+          <Text style={styles.financingOptionTitle}>
+            Option 3: Leasing – GRENKE ({lease.leasing.termMonths} Monate)
+          </Text>
+          <View style={styles.financingRow}>
+            <Text style={styles.financingLabel}>
+              Finanzierter Betrag (einmalig{hasMonthly ? ` + monatlich × ${lease.leasing.termMonths}` : ''}{hasYearly ? ` + Wartung ${lease.leasing.termMonths / 12} Jahre` : ''})
+            </Text>
+            <Text style={styles.financingValue}>{fmt(lease.financedBase)} netto</Text>
+          </View>
+          <View style={styles.financingRow}>
+            <Text style={styles.financingLabel}>Monatliche Leasingrate</Text>
+            <Text style={[styles.financingValue, styles.financingHighlight]}>
+              {fmt(lease.leasing.rate)}/Monat zzgl. 20% USt
+            </Text>
+          </View>
+          <View style={styles.financingRow}>
+            <Text style={styles.financingLabel}>Restwert ({lease.leasing.restwertPercent}%)</Text>
+            <Text style={styles.financingValue}>{fmt(lease.leasing.restwert)}</Text>
+          </View>
+          <View style={styles.financingRow}>
+            <Text style={styles.financingLabel}>Bearbeitungsgebühr (einmalig)</Text>
+            <Text style={styles.financingValue}>{fmt(lease.leasing.bearbeitungsgebuehr)}</Text>
+          </View>
+          <View style={styles.financingRow}>
+            <Text style={styles.financingLabel}>Vertragsgebühr (1% der Auftragssumme)</Text>
+            <Text style={styles.financingValue}>{fmt(lease.leasing.vertragsgebuehr)}</Text>
+          </View>
+          {lease.leasing.mietsonderzahlung > 0 && (
+            <View style={styles.financingRow}>
+              <Text style={styles.financingLabel}>Mietsonderzahlung</Text>
+              <Text style={styles.financingValue}>{fmt(lease.leasing.mietsonderzahlung)}</Text>
+            </View>
+          )}
+          <Text style={styles.financingLabel}>Möglich nach erfolgreicher Bonitätsprüfung.</Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -734,6 +775,7 @@ export default function OfferPdfDocument({
   rabattActive = false,
   skontoActive = false,
   takeBack = null,
+  posLeasing = null,
   showFinancing = false,
   creator = null,
   mandatsRef = '',
@@ -761,6 +803,12 @@ export default function OfferPdfDocument({
     months: totals.maxMonths,
     raten,
   });
+  // Option 3: Grenke leasing (PoS only, never on rentals) — same engine as the builder.
+  const posLease = computePosLeasing(
+    { monthlyNet: totals.monthly, onceNet: totals.once, yearlyNet: totals.yearly, rabattActive, takeBack: takeBackNet },
+    posLeasing,
+  );
+  const showPosLeasing = !isRental && posLease.financedBase > 0;
   // A Sharp/MFP offer renders its own itemised copier layout (device table +
   // Grenke leasing + maintenance rates) instead of the PoS monthly/once tables.
   const isCopier = !!copierOffer?.isCopierOffer;
@@ -966,7 +1014,7 @@ export default function OfferPdfDocument({
           {/* Header */}
           <PdfHeader />
 
-          <FinancingSection pricing={planPricing} raten={raten} />
+          <FinancingSection pricing={planPricing} raten={raten} lease={showPosLeasing ? posLease : null} hasMonthly={totals.monthly > 0} hasYearly={totals.yearly > 0} />
 
           {/* Footer */}
           <PdfFooter />
