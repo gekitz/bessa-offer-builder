@@ -12,6 +12,9 @@ const state = {
   totals: { monthly: 0, once: 479, yearly: 71.85, periodTotal: 550.85, maxMonths: 12 },
   notes: '',
   raten: 6,
+  amortMonths: 24,
+  laufzeitMonths: 36,
+  kaution: 750,
   rabattActive: true,
   skontoActive: true,
   takeBack: { name: 'Alte Kassa', value: 100 },
@@ -34,6 +37,13 @@ describe('buildOfferPdfProps — one set of PDF inputs for print, send and sign'
     expect(p.posLeasing).toEqual({ leasingTermMonths: 36 });
     expect(p.showFinancing).toBe(true);
     expect(p.raten).toBe(6);
+  });
+
+  it('carries the Miete Laufzeit, amortisation and Kaution (the sent PDF used to drop them)', () => {
+    const p = buildOfferPdfProps(state as any);
+    expect(p.amortMonths).toBe(24);
+    expect(p.laufzeitMonths).toBe(36);
+    expect(p.kaution).toBe(750);
   });
 
   it('uses the offer-type delivery/payment terms (the signed PDF used the defaults)', () => {

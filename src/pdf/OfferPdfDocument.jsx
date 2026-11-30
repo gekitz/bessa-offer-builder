@@ -104,15 +104,19 @@ function SectionTitle({ accent, note, children }) {
   );
 }
 
-// Running costs table header (Bezeichnung · Menge · Einzelpreis · Monatlich · Jährlich)
-function MonthlyTableHeader() {
+// Running costs table header (Bezeichnung · Menge · Einzelpreis · Monatlich · …)
+// The last column is the per-line cost over the running period: "Jährlich" on a
+// 12-month term, otherwise the full-term total ("Gesamt") so the label never
+// contradicts the value (e.g. a 36-month rental shows monthly × 36, not × 12).
+function MonthlyTableHeader({ maxMonths = 12 }) {
+  const periodCol = maxMonths === 12 ? 'Jährlich' : 'Gesamt';
   return (
     <View style={styles.tableHeader}>
       <Text style={[styles.headerText, styles.mColName]}>Bezeichnung</Text>
       <Text style={[styles.headerText, styles.mColQty]}>Menge</Text>
       <Text style={[styles.headerText, styles.mColUnit]}>Einzelpreis</Text>
       <Text style={[styles.headerText, styles.mColMonthly]}>Monatlich</Text>
-      <Text style={[styles.headerText, styles.mColYearly]}>Jährlich</Text>
+      <Text style={[styles.headerText, styles.mColYearly]}>{periodCol}</Text>
     </View>
   );
 }
@@ -203,10 +207,12 @@ function qtyLabel(item) {
 // monthly line total and the yearly figure (monthly × Laufzeit-Monate). When
 // the offer mixes Laufzeiten, each line prints its own Laufzeit as a sub-label
 // (showTier) since it no longer lives in a column.
-function MonthlyTableRow({ item, index, showTier }) {
+function MonthlyTableRow({ item, index, showTier, termMonths = null }) {
   const isAlt = index % 2 === 1;
   const tierLabel = item.tier ? TIER_LABEL[item.tier] : '';
-  const months = item.tier ? TIER_MONTHS[item.tier] : 0;
+  // A contract-term override wins over the line's price-tier months, so the
+  // "Jährlich" (monthly × Laufzeit) figure matches the overridden period total.
+  const months = termMonths ?? (item.tier ? TIER_MONTHS[item.tier] : 0);
   const isAlternative = item.optionSelected === false;
   const isOptional = item.optional === true;
   const muted = isAlternative || isOptional;
@@ -285,11 +291,15 @@ function OnceTableRow({ item, index }) {
 // sum of the "Jährlich" column (monthly × Laufzeit-Monate); when passed we print
 // a second Netto/USt/Brutto block so the footer sums both table columns, not
 // just the monthly one.
-function TotalsBox({ netto, isMonthly, accumulated = null }) {
+function TotalsBox({ netto, isMonthly, accumulated = null, maxMonths = 12 }) {
   const ust = netto * 0.2;
   const brutto = netto * 1.2;
   const suffix = isMonthly ? '/Monat' : '';
   const showAccumulated = accumulated != null && accumulated > 0;
+  // The accumulated block sums the period column: "/Jahr" on a 12-month term,
+  // otherwise the full-term total ("gesamt") to match the relabelled column.
+  const accNetto = maxMonths === 12 ? 'Netto/Jahr' : 'Netto gesamt';
+  const accBrutto = maxMonths === 12 ? 'Brutto/Jahr' : 'Brutto gesamt';
 
   return (
     <View style={styles.totalsBox} wrap={false}>
@@ -309,7 +319,7 @@ function TotalsBox({ netto, isMonthly, accumulated = null }) {
       {showAccumulated && (
         <>
           <View style={[styles.totalsRow, styles.totalsFinal]}>
-            <Text style={styles.totalsLabel}>Netto/Jahr</Text>
+            <Text style={styles.totalsLabel}>{accNetto}</Text>
             <Text style={styles.totalsValue}>{fmt(accumulated)}</Text>
           </View>
           <View style={styles.totalsRow}>
@@ -317,7 +327,7 @@ function TotalsBox({ netto, isMonthly, accumulated = null }) {
             <Text style={styles.totalsValue}>{fmt(accumulated * 0.2)}</Text>
           </View>
           <View style={styles.totalsRow}>
-            <Text style={styles.totalsFinalLabel}>Brutto/Jahr</Text>
+            <Text style={styles.totalsFinalLabel}>{accBrutto}</Text>
             <Text style={styles.totalsFinalValue}>{fmt(accumulated * 1.2)}</Text>
           </View>
         </>
@@ -327,9 +337,12 @@ function TotalsBox({ netto, isMonthly, accumulated = null }) {
 }
 
 // Period total summary component
-function PeriodSummary({ periodTotal, periodMonthly, yearly, hasMonthly, hasOnce, hasYearly, discount, takeBackName }) {
+function PeriodSummary({ periodTotal, periodMonthly, maxMonths = 12, yearly, hasMonthly, hasOnce, hasYearly, discount, takeBackName }) {
   const recurring = periodMonthly + yearly;
-  const showRecurringRow = (hasMonthly && hasOnce) || hasYearly;
+  // The "jedes weitere Jahr" row only makes sense on a true annual cycle; a
+  // fixed non-12-month term (e.g. a multi-year rental) has no recurring year.
+  const annualCycle = maxMonths === 12;
+  const showRecurringRow = annualCycle && ((hasMonthly && hasOnce) || hasYearly);
   const hasRecurring = hasMonthly || hasYearly;
   const rabattActive = discount?.rabattActive;
   const skontoActive = discount?.skontoActive;
@@ -340,7 +353,9 @@ function PeriodSummary({ periodTotal, periodMonthly, yearly, hasMonthly, hasOnce
   // Einmalige Kosten (no monthly/Wartung) — just shows "Kosten".
   const firstYearLabel = !hasRecurring
     ? 'Kosten'
-    : 'Kosten im ersten Jahr (monatlich × Laufzeit + einmalig' + (hasYearly ? ' + Wartung' : '') + ')';
+    : annualCycle
+      ? 'Kosten im ersten Jahr (monatlich × Laufzeit + einmalig' + (hasYearly ? ' + Wartung' : '') + ')'
+      : `Kosten für ${maxMonths} Monate (monatlich × Laufzeit + einmalig` + (hasYearly ? ' + Wartung' : '') + ')';
   const recurringLabel =
     'Kosten jedes weitere Jahr (monatlich × Laufzeit' + (hasYearly ? ' + Wartung' : '') + ')';
 
@@ -575,6 +590,8 @@ function FinancingSection({ pricing, raten, lease = null, hasMonthly = false, ha
   const downPayment = pricing.ratenzahlung.anzahlungBrutto;
   const perRate = pricing.ratenzahlung.ratePerMonthBrutto;
   const monthlyRent = pricing.miete.monthlyBrutto;
+  const rentAfter = pricing.miete.monthlyAfterBrutto;
+  const stepMonths = pricing.miete.stepMonths;
   const deposit = pricing.miete.depositBrutto;
 
   return (
@@ -612,9 +629,17 @@ function FinancingSection({ pricing, raten, lease = null, hasMonthly = false, ha
           </Text>
         </View>
         <View style={styles.financingRow}>
-          <Text style={styles.financingLabel}>Monatliche Miete (+8%)</Text>
+          <Text style={styles.financingLabel}>
+            {stepMonths ? `Monatliche Miete, erste ${stepMonths} Monate (+8%)` : 'Monatliche Miete (+8%)'}
+          </Text>
           <Text style={styles.financingValue}>{fmt(monthlyRent)}/Monat brutto</Text>
         </View>
+        {stepMonths ? (
+          <View style={styles.financingRow}>
+            <Text style={styles.financingLabel}>ab Monat {stepMonths + 1} (+8%)</Text>
+            <Text style={styles.financingValue}>{fmt(rentAfter)}/Monat brutto</Text>
+          </View>
+        ) : null}
       </View>
 
       {/* Option 3: Leasing (GRENKE) — net figures, subject to Bonitätsprüfung */}
@@ -772,6 +797,9 @@ export default function OfferPdfDocument({
   totals,
   notes,
   raten,
+  amortMonths = null,
+  laufzeitMonths = null,
+  kaution = null,
   rabattActive = false,
   skontoActive = false,
   takeBack = null,
@@ -801,6 +829,8 @@ export default function OfferPdfDocument({
     rabattActive,
     takeBack: takeBackNet,
     months: totals.maxMonths,
+    amortMonths: amortMonths || undefined,
+    kaution: kaution ?? undefined,
     raten,
   });
   // Option 3: Grenke leasing (PoS only, never on rentals) — same engine as the builder.
@@ -825,7 +855,12 @@ export default function OfferPdfDocument({
   ];
   const uniformTier = runningTiers.length === 1 ? runningTiers[0] : null;
   const mixedTiers = runningTiers.length > 1;
-  const laufzeitNote = `Laufzeit: ${uniformTier ? TIER_LABEL[uniformTier] : 'gemischt'}`;
+  // A contract-term override makes every line run the same custom Laufzeit, so
+  // it reads as uniform at that month count (overriding the per-tier label).
+  const termOverride = Number(laufzeitMonths) > 0 ? Number(laufzeitMonths) : null;
+  const laufzeitNote = termOverride
+    ? `Laufzeit: ${termOverride} Monate`
+    : `Laufzeit: ${uniformTier ? TIER_LABEL[uniformTier] : 'gemischt'}`;
 
   return (
     <Document>
@@ -876,11 +911,11 @@ export default function OfferPdfDocument({
             <SectionTitle accent={styles.sectionTitleMonthly} note={laufzeitNote}>
               LAUFENDE KOSTEN
             </SectionTitle>
-            <MonthlyTableHeader />
+            <MonthlyTableHeader maxMonths={totals.maxMonths} />
             {monthlyItems.map((item, idx) => (
-              <MonthlyTableRow key={item.id} item={item} index={idx} showTier={mixedTiers} />
+              <MonthlyTableRow key={item.id} item={item} index={idx} showTier={termOverride ? false : mixedTiers} termMonths={termOverride} />
             ))}
-            <TotalsBox netto={totals.monthly} isMonthly={true} accumulated={totals.periodMonthly} />
+            <TotalsBox netto={totals.monthly} isMonthly={true} accumulated={totals.periodMonthly} maxMonths={totals.maxMonths} />
           </View>
         )}
 
@@ -920,6 +955,7 @@ export default function OfferPdfDocument({
           <PeriodSummary
             periodTotal={totals.periodTotal}
             periodMonthly={totals.periodMonthly}
+            maxMonths={totals.maxMonths}
             yearly={totals.yearly || 0}
             hasMonthly={totals.monthly > 0}
             hasOnce={totals.once > 0}

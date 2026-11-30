@@ -1,8 +1,9 @@
 // The offer PDF's inputs, built in ONE place for every PDF the builder makes
 // (Drucken, Senden, Unterschreiben). The three paths used to list the props by
 // hand and the signing path drifted: the signed PDF dropped Rabatt, Skonto,
-// Hardware-Rücknahme and the offer-type delivery/payment terms, so a signed
-// contract could show different totals than the offer that was sent.
+// Hardware-Rücknahme and the offer-type delivery/payment terms, and the sent
+// PDF dropped the Miete Laufzeit/amortisation/Kaution — so the PDFs could
+// show different figures than the builder.
 // Callers add only what genuinely differs per path (accept QR, signatures).
 
 import { computeAutoTerms } from '../../../data/autoTermRules';
@@ -22,6 +23,12 @@ export interface OfferPdfState {
   totals: { monthly: number; once: number; yearly: number; periodTotal: number; maxMonths: number; [k: string]: unknown };
   notes: string;
   raten: number;
+  /** Miete hardware-amortisation months (null = default). */
+  amortMonths?: number | null;
+  /** Offer-level Laufzeit override (null = tier-derived). */
+  laufzeitMonths?: number | null;
+  /** Miete Kaution override (null = scaled default). */
+  kaution?: number | null;
   rabattActive: boolean;
   skontoActive: boolean;
   takeBack: { name?: string; value?: number } | null;
@@ -72,6 +79,9 @@ export function buildOfferPdfProps(s: OfferPdfState) {
     totals: s.totals,
     notes: s.notes,
     raten: s.raten,
+    amortMonths: s.amortMonths ?? null,
+    laufzeitMonths: s.laufzeitMonths ?? null,
+    kaution: s.kaution ?? null,
     rabattActive: s.rabattActive,
     skontoActive: s.skontoActive,
     takeBack: s.takeBack,
