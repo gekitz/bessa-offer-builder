@@ -19,6 +19,7 @@ const state = {
   skontoActive: true,
   takeBack: { name: 'Alte Kassa', value: 100 },
   posLeasing: { leasingTermMonths: 36 },
+  financingOptions: { miete: false },
   finanzOpen: true,
   mandatsRef: '123',
   serviceStartDate: '2026-12-01',
@@ -36,6 +37,7 @@ describe('buildOfferPdfProps — one set of PDF inputs for print, send and sign'
     expect(p.takeBack).toEqual({ name: 'Alte Kassa', value: 100 });
     expect(p.posLeasing).toEqual({ leasingTermMonths: 36 });
     expect(p.showFinancing).toBe(true);
+    expect(p.financingOptions).toEqual({ miete: false });
     expect(p.raten).toBe(6);
   });
 

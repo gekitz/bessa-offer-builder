@@ -54,9 +54,23 @@ const baseProps = {
   onEditItem: () => {},
 };
 
+let lastFinancingOptions: unknown = 'unset';
 function Harness(props: Record<string, unknown>) {
   const [posLeasing, setPosLeasing] = useState<Record<string, number> | null>(null);
-  return <OfferView {...(baseProps as any)} {...props} posLeasing={posLeasing} setPosLeasing={setPosLeasing} />;
+  const [financingOptions, setFinancingOptions] = useState<Record<string, boolean> | null>(
+    (props.initialFinancing as Record<string, boolean>) ?? null,
+  );
+  lastFinancingOptions = financingOptions;
+  return (
+    <OfferView
+      {...(baseProps as any)}
+      {...props}
+      posLeasing={posLeasing}
+      setPosLeasing={setPosLeasing}
+      financingOptions={financingOptions}
+      setFinancingOptions={setFinancingOptions}
+    />
+  );
 }
 
 describe('OfferView — Grenke leasing on PoS offers', () => {
@@ -127,5 +141,39 @@ describe('OfferView — Grenke leasing on PoS offers', () => {
     render(<Harness locked />);
     expect(screen.getByTestId('pos-leasing-option')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Konditionen' })).not.toBeInTheDocument();
+  });
+});
+
+describe('OfferView — "Im Angebot" switches per financing variant', () => {
+  it('all three are on by default', () => {
+    render(<Harness />);
+    for (const label of ['Ratenzahlung', 'Miete', 'Leasing']) {
+      expect(screen.getByRole('switch', { name: `${label} im Angebot` })).toHaveAttribute('aria-checked', 'true');
+    }
+  });
+
+  it('switching Miete off stores only { miete: false } and switching back clears it', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    const miete = screen.getByRole('switch', { name: 'Miete im Angebot' });
+    await user.click(miete);
+    expect(miete).toHaveAttribute('aria-checked', 'false');
+    expect(lastFinancingOptions).toEqual({ miete: false });
+    await user.click(miete);
+    expect(lastFinancingOptions).toBeNull();
+  });
+
+  it('a switched-off Leasing hides its Konditionen button', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.click(screen.getByRole('switch', { name: 'Leasing im Angebot' }));
+    expect(screen.queryByRole('button', { name: 'Konditionen' })).not.toBeInTheDocument();
+  });
+
+  it('locked offers show a static "nicht im Angebot" badge instead of the switch', () => {
+    render(<Harness locked initialFinancing={{ ratenzahlung: false }} />);
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('financing-ratenzahlung')).getByText('nicht im Angebot')).toBeInTheDocument();
+    expect(within(screen.getByTestId('financing-miete')).queryByText('nicht im Angebot')).not.toBeInTheDocument();
   });
 });

@@ -1,7 +1,8 @@
 import { supabase } from './supabase';
+import { compactFinancingOptions } from './financingOptions';
 
 // Save or update an offer
-export async function saveOffer({ id, customer, creator, creatorName, creatorEmail, cart, globalTier, notes, raten, amortMonths = null, laufzeitMonths = null, kaution = null, finanzOpen, rabattActive = false, skontoActive = false, takeBack = null, posLeasing = null, totalMonthly, totalOnce, totalPeriod, mandatsRef, customItems, cartOrder, serviceStartDate, briefing, offerType = 'pos', lieferung = undefined, zahlungsziel = undefined, rental = null, paymentEnabled = false, acceptSnapshot = undefined, lineSnapshot = undefined }) {
+export async function saveOffer({ id, customer, creator, creatorName, creatorEmail, cart, globalTier, notes, raten, amortMonths = null, laufzeitMonths = null, kaution = null, finanzOpen, rabattActive = false, skontoActive = false, takeBack = null, posLeasing = null, financingOptions = null, totalMonthly, totalOnce, totalPeriod, mandatsRef, customItems, cartOrder, serviceStartDate, briefing, offerType = 'pos', lieferung = undefined, zahlungsziel = undefined, rental = null, paymentEnabled = false, acceptSnapshot = undefined, lineSnapshot = undefined }) {
   if (!supabase) throw new Error('Supabase nicht konfiguriert');
 
   // offer_type lives in a top-level column (source of truth for the
@@ -22,6 +23,10 @@ export async function saveOffer({ id, customer, creator, creatorName, creatorEma
   if (takeBack && Number(takeBack.value) > 0) offerData.takeBack = { name: takeBack.name || '', value: Number(takeBack.value) };
   // PoS Grenke leasing conditions — only deviations from the GRENKE defaults.
   if (posLeasing && Object.keys(posLeasing).length > 0) offerData.posLeasing = posLeasing;
+  // Financing variants the rep switched off (null = all offered). Read by the
+  // PDF, the accept page and stripe-create-checkout.
+  const financing = compactFinancingOptions(financingOptions);
+  if (financing) offerData.financingOptions = financing;
   // Brother-only delivery/payment picks — persisted so the auto-terms restore
   // on reload. Omitted for other offer types (they use the fixed defaults).
   if (lieferung) offerData.lieferung = lieferung;

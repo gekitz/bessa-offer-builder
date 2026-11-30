@@ -12,6 +12,7 @@ import { TIER_LABEL, TIER_MONTHS } from '../data/tiers';
 import { computeDiscounts, SKONTO_DAYS } from '../lib/discounts';
 import { computePlanPricing } from '../lib/planPricing';
 import { computePosLeasing } from '../lib/posLeasing';
+import { enabledFinancing } from '../lib/financingOptions';
 
 // Format number to German locale
 const fmt = (n) =>
@@ -585,7 +586,12 @@ function SignatureSection({ signature, signedAt }) {
 // Financing section component. `pricing` comes from the shared
 // computePlanPricing module — the same figures the accept page shows and
 // stripe-complete-acceptance charges.
-function FinancingSection({ pricing, raten, lease = null, hasMonthly = false, hasYearly = false }) {
+// Only the variants the rep left on are printed (`ratenzahlung` / `miete`
+// flags; `lease` is null when leasing is off or unavailable), numbered 1..n.
+function FinancingSection({ pricing, raten, ratenzahlung = true, miete = true, lease = null, hasMonthly = false, hasYearly = false }) {
+  const shown = [ratenzahlung && 'ratenzahlung', miete && 'miete', lease && 'leasing'].filter(Boolean);
+  const num = (v) => shown.indexOf(v) + 1;
+  const optStyle = (v) => (shown[shown.length - 1] === v ? styles.financingOptionLast : styles.financingOption);
   const totalWithInterest = pricing.ratenzahlung.totalBrutto;
   const downPayment = pricing.ratenzahlung.anzahlungBrutto;
   const perRate = pricing.ratenzahlung.ratePerMonthBrutto;
@@ -598,10 +604,11 @@ function FinancingSection({ pricing, raten, lease = null, hasMonthly = false, ha
     <View style={styles.financingSection} wrap={false}>
       <Text style={styles.financingTitle}>FINANZIERUNGSOPTIONEN</Text>
 
-      {/* Option 1: Ratenzahlung */}
-      <View style={styles.financingOption}>
+      {/* Ratenzahlung */}
+      {ratenzahlung && (
+      <View style={optStyle('ratenzahlung')}>
         <Text style={styles.financingOptionTitle}>
-          Option 1: Ratenzahlung (+8%)
+          Option {num('ratenzahlung')}: Ratenzahlung (+8%)
         </Text>
         <View style={styles.financingRow}>
           <Text style={styles.financingLabel}>Gesamtbetrag (+8%)</Text>
@@ -618,10 +625,12 @@ function FinancingSection({ pricing, raten, lease = null, hasMonthly = false, ha
           <Text style={styles.financingValue}>{fmt(perRate)}/Rate</Text>
         </View>
       </View>
+      )}
 
-      {/* Option 2: Miete */}
-      <View style={lease ? styles.financingOption : styles.financingOptionLast}>
-        <Text style={styles.financingOptionTitle}>Option 2: Miete (+8%)</Text>
+      {/* Miete */}
+      {miete && (
+      <View style={optStyle('miete')}>
+        <Text style={styles.financingOptionTitle}>Option {num('miete')}: Miete (+8%)</Text>
         <View style={styles.financingRow}>
           <Text style={styles.financingLabel}>Kaution (einmalig)</Text>
           <Text style={[styles.financingValue, styles.financingHighlight]}>
@@ -641,12 +650,13 @@ function FinancingSection({ pricing, raten, lease = null, hasMonthly = false, ha
           </View>
         ) : null}
       </View>
+      )}
 
       {/* Option 3: Leasing (GRENKE) — net figures, subject to Bonitätsprüfung */}
       {lease && (
-        <View style={styles.financingOptionLast}>
+        <View style={optStyle('leasing')}>
           <Text style={styles.financingOptionTitle}>
-            Option 3: Leasing – GRENKE ({lease.leasing.termMonths} Monate)
+            Option {num('leasing')}: Leasing – GRENKE ({lease.leasing.termMonths} Monate)
           </Text>
           <View style={styles.financingRow}>
             <Text style={styles.financingLabel}>
@@ -805,6 +815,7 @@ export default function OfferPdfDocument({
   takeBack = null,
   posLeasing = null,
   showFinancing = false,
+  financingOptions = null,
   creator = null,
   mandatsRef = '',
   signatures = null,
@@ -840,10 +851,18 @@ export default function OfferPdfDocument({
     posLeasing,
   );
   // Only at a Grenke term (Laufzeit 36/60); otherwise the PDF omits Option 3.
-  const showPosLeasing = !isRental && posLease.available && posLease.financedBase > 0;
+  const financingOn = enabledFinancing(financingOptions);
+  const showPosLeasing = financingOn.leasing && !isRental && posLease.available && posLease.financedBase > 0;
   // A Sharp/MFP offer renders its own itemised copier layout (device table +
   // Grenke leasing + maintenance rates) instead of the PoS monthly/once tables.
   const isCopier = !!copierOffer?.isCopierOffer;
+  // The financing page prints only when the section is on AND at least one
+  // variant is left to show; the SEPA mandate only for the KITZ-collected
+  // variants (Ratenzahlung/Miete) — a Grenke lease has its own contract.
+  const hasCosts = totals.monthly > 0 || totals.once > 0 || totals.yearly > 0;
+  const showFinancingPage = !isCopier && showFinancing && hasCosts
+    && (financingOn.ratenzahlung || financingOn.miete || showPosLeasing);
+  const showSepaPage = showFinancingPage && (financingOn.ratenzahlung || financingOn.miete);
 
   // Running-costs Laufzeit lives in the section header when every counted line
   // shares one tier; otherwise it's "gemischt" and each row prints its own.
@@ -1032,7 +1051,7 @@ export default function OfferPdfDocument({
         <SignatureSection signature={signatures?.offer} signedAt={signedAt} />
 
         {/* Footer - only on last page (copier offers have no extra pages) */}
-        {!(!isCopier && showFinancing && (totals.monthly > 0 || totals.once > 0 || totals.yearly > 0)) && (
+        {!showFinancingPage && (
           <PdfFooter />
         )}
 
@@ -1047,12 +1066,12 @@ export default function OfferPdfDocument({
       </Page>
 
       {/* Financing Options - Separate Page */}
-      {!isCopier && showFinancing && (totals.monthly > 0 || totals.once > 0 || totals.yearly > 0) && (
+      {showFinancingPage && (
         <Page size="A4" style={styles.page}>
           {/* Header */}
           <PdfHeader />
 
-          <FinancingSection pricing={planPricing} raten={raten} lease={showPosLeasing ? posLease : null} hasMonthly={totals.monthly > 0} hasYearly={totals.yearly > 0} />
+          <FinancingSection pricing={planPricing} raten={raten} ratenzahlung={financingOn.ratenzahlung} miete={financingOn.miete} lease={showPosLeasing ? posLease : null} hasMonthly={totals.monthly > 0} hasYearly={totals.yearly > 0} />
 
           {/* Footer */}
           <PdfFooter />
@@ -1069,7 +1088,7 @@ export default function OfferPdfDocument({
       )}
 
       {/* SEPA Mandate Page */}
-      {!isCopier && showFinancing && (totals.monthly > 0 || totals.once > 0 || totals.yearly > 0) && (
+      {showSepaPage && (
         <Page size="A4" style={styles.page}>
           <PdfHeader />
           <SepaMandate customer={customer} mandatsRef={mandatsRef} signature={signatures?.sepa} signedAt={signedAt} />
