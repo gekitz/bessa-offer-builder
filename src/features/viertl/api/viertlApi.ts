@@ -76,6 +76,7 @@ function rowToEvent(r: any): ViertlEvent {
 // gesetzt bzw. bei Reaktivierung geleert.
 function updateToRow(patch: ViertlLicenseUpdate): Record<string, unknown> {
   const row: Record<string, unknown> = {};
+  if (patch.mesonicKdnr !== undefined) row.mesonic_kdnr = patch.mesonicKdnr.trim();
   if (patch.vendor !== undefined) row.vendor = patch.vendor;
   if (patch.deviceModel !== undefined) row.device_model = patch.deviceModel;
   if (patch.status !== undefined) row.status = patch.status;

@@ -20,7 +20,7 @@ export type ViertlWartung = 'none' | 'sww' | 'sw_hww' | 'miete';
 export type ViertlCustomerStatus = 'active' | 'closing' | 'closed';
 
 // Hersteller des POS-Systems. gastrotouch = die bisherige Viertl-Welt.
-export type ViertlVendor = 'gastrotouch' | 'sharp' | 'rch' | 'bhs';
+export type ViertlVendor = 'gastrotouch' | 'sharp' | 'rch' | 'bhs' | 'etron';
 
 // Audit-/Aktions-Ereignis
 export type ViertlEventType =
@@ -79,6 +79,7 @@ export interface ViertlEvent {
 // Editierbare Felder. updatedBy* werden bei jedem Update mitgeschickt,
 // damit der Audit-Trigger weiß, wer geändert hat.
 export interface ViertlLicenseUpdate {
+  mesonicKdnr?: string;              // nachträglich zuordnen (z. B. ETRON-Import ohne Treffer)
   vendor?: ViertlVendor;
   deviceModel?: string | null;
   status?: ViertlStatus;

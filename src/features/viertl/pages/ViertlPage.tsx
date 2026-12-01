@@ -56,8 +56,9 @@ const VENDOR_LABEL: Record<ViertlVendor, string> = {
   sharp: 'Sharp',
   rch: 'RCH',
   bhs: 'BHS',
+  etron: 'ETRON',
 };
-const VENDOR_OPTIONS = (['gastrotouch', 'sharp', 'rch', 'bhs'] as ViertlVendor[])
+const VENDOR_OPTIONS = (['gastrotouch', 'sharp', 'rch', 'bhs', 'etron'] as ViertlVendor[])
   .map((v) => ({ value: v, label: VENDOR_LABEL[v] }));
 
 // Angebotsstatus (aus dem offers-System) → Label/Farbe für die Viertl-Ansicht.
@@ -501,7 +502,7 @@ export default function ViertlPage({
                       )}
                     </div>
                     <div className="text-xs text-slate-400">
-                      {l.contact ? `${l.contact} · ` : ''}Kd. {l.mesonicKdnr}
+                      {l.contact ? `${l.contact} · ` : ''}Kd. {l.mesonicKdnr || '—'}
                     </div>
                   </td>
                   <td className="px-3 py-2 text-slate-600">{l.plz} {l.ort}</td>
@@ -759,7 +760,7 @@ function LicenseDetail({
           <div className="min-w-0">
             <h2 className="font-semibold text-slate-800 truncate">{license.name}</h2>
             <p className="text-xs text-slate-400">
-              {license.contact ? `${license.contact} · ` : ''}Kd. {license.mesonicKdnr}
+              {license.contact ? `${license.contact} · ` : ''}Kd. {license.mesonicKdnr || '—'}
             </p>
             <p className="text-xs text-slate-400">
               {[license.street, `${license.plz ?? ''} ${license.ort ?? ''}`.trim()].filter(Boolean).join(', ')}
@@ -775,6 +776,9 @@ function LicenseDetail({
         </div>
 
         <div className="p-4 space-y-4">
+          <Field label="Kd.Nr. (Mesonic)">
+            <BlurInput value={license.mesonicKdnr} disabled={busy} onCommit={(v) => void patch({ mesonicKdnr: v })} />
+          </Field>
           <Field label="Hersteller">
             <Select value={license.vendor} onChange={(v) => void patch({ vendor: v as ViertlVendor })} options={VENDOR_OPTIONS} disabled={busy} />
           </Field>
@@ -788,7 +792,8 @@ function LicenseDetail({
             <Select value={license.customerStatus} onChange={(v) => void changeCustomerStatus(v as ViertlCustomerStatus)} options={CUSTOMER_OPTIONS} disabled={busy} />
           </Field>
 
-          {(license.customerStatus === 'closing' || license.customerStatus === 'closed') && (
+          {/* Schließungsmeldung geht an Viertl — nur für Gastrotouch-Installationen relevant. */}
+          {license.vendor === 'gastrotouch' && (license.customerStatus === 'closing' || license.customerStatus === 'closed') && (
             <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-3">
               {alreadyNotified ? (
                 <div className="flex items-center gap-1.5 text-xs text-emerald-700">
