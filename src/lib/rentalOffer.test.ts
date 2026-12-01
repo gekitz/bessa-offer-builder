@@ -47,10 +47,11 @@ describe('rental catalog integrity', () => {
     }
   });
 
-  it('has the three spreadsheet timespans with the documented break-even factors', () => {
-    expect(RENTAL_TERMS.map((t) => t.key)).toEqual(['1-3d', '2mo', '6mo']);
-    expect(RENTAL_TERMS.map((t) => t.breakEven)).toEqual([5, 2, 1]);
-    expect(RENTAL_TERMS.map((t) => t.months)).toEqual([1, 2, 6]);
+  it('has the four timespans with the documented break-even factors', () => {
+    expect(RENTAL_TERMS.map((t) => t.key)).toEqual(['1-3d', '2mo', '6mo', '12mo']);
+    expect(RENTAL_TERMS.map((t) => t.breakEven)).toEqual([5, 2, 1, 1]);
+    expect(RENTAL_TERMS.map((t) => t.months)).toEqual([1, 2, 6, 12]);
+    expect(RENTAL_TERMS.map((t) => t.tier)).toEqual(['event', '2mo', '6mo', '12mo']);
   });
 
   it('hardware Einstand table matches the sheet', () => {
@@ -107,6 +108,12 @@ describe('software pricing derives from the bessa tiers', () => {
     expect(softwareUnitPrice(KARTENZAHLUNG, term)).toBe(90); // 15 × 6
   });
 
+  it('12 Monate uses the 12-Monats price × 12', () => {
+    const term = rentalTerm('12mo');
+    expect(softwareUnitPrice(MOBILE_KASSA, term)).toBe(ALL[MOBILE_KASSA]!.p!.y! * 12);
+    expect(softwareUnitPrice(KLEINER_HANDEL, term)).toBe(ALL[KLEINER_HANDEL]!.p!.y! * 12);
+  });
+
   it('tracks the live catalog price rather than a hard-coded number', () => {
     // Sanity: the unit price is exactly the catalog tier price × months.
     const item = ALL[MOBILE_KASSA]!;
@@ -122,6 +129,7 @@ describe('software pricing derives from the bessa tiers', () => {
   it('prices the bessa Gastro Kiosk licence off its tiers', () => {
     // Only the 12-/6-Monats tiers exist on code 203 (p:{y:99,s:125}).
     expect(softwareUnitPrice(GASTRO_KIOSK, rentalTerm('6mo'))).toBe(750); // p.s 125 × 6
+    expect(softwareUnitPrice(GASTRO_KIOSK, rentalTerm('12mo'))).toBe(1188); // p.y 99 × 12
     // No 2-Monats/Event tier, so shorter terms fall back to the 12-Monats
     // rate (99). NOTE: this makes the short terms cheaper per unit than the
     // 6-month tier — add p.m/p.e to code 203 if a proper short-term rate is
@@ -143,6 +151,7 @@ describe('Kassenlade hardware', () => {
     expect(buildRentalOffer(withDrawer('1-3d')).hardwareRental).toBeCloseTo(16, 2); // 80 / 5
     expect(buildRentalOffer(withDrawer('2mo')).hardwareRental).toBe(40); // 80 / 2
     expect(buildRentalOffer(withDrawer('6mo')).hardwareRental).toBe(80); // 80 / 1
+    expect(buildRentalOffer(withDrawer('12mo')).hardwareRental).toBe(80); // 80 / 1
   });
 });
 
@@ -223,6 +232,7 @@ describe('rentalLineFields — the single offer line', () => {
       'Leihstellung POS, Laufzeit 2 Monate',
     );
     expect(rentalLineName(sheetState('6mo'))).toBe('Leihstellung POS, Laufzeit 6 Monate');
+    expect(rentalLineName(sheetState('12mo'))).toBe('Leihstellung POS, Laufzeit 12 Monate');
   });
 
   it('enumerates every item grouped by bucket in the description', () => {
@@ -299,7 +309,7 @@ describe('rental line drives the offer totals (regression)', () => {
   // cart line (priceOverride) so line + totals stay in sync. Here we set a
   // deliberately WRONG price on the ALL entry so the test fails if the totals
   // ever read it instead of the price carried on the cart line.
-  const terms: RentalTermKey[] = ['1-3d', '2mo', '6mo'];
+  const terms: RentalTermKey[] = ['1-3d', '2mo', '6mo', '12mo'];
   for (const term of terms) {
     it(`${term}: summary once-total equals the rental line price`, () => {
       const fields = rentalLineFields(sheetState(term))!;
@@ -322,7 +332,7 @@ describe('email total matches the PDF total (regression)', () => {
   // copier offer) persistTotals === totals, so both must be the same number.
   // This models both sources — the real persistTotals branch + copier
   // detection — so it fails if a rental ever diverges the two.
-  const terms: RentalTermKey[] = ['1-3d', '2mo', '6mo'];
+  const terms: RentalTermKey[] = ['1-3d', '2mo', '6mo', '12mo'];
   for (const term of terms) {
     it(`${term}: email total_once equals PDF totals.once equals the line net`, () => {
       const fields = rentalLineFields(sheetState(term))!;

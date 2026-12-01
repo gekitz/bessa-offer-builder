@@ -25,7 +25,7 @@ import type { TierKey } from '../data/tiers';
 
 export const RENTAL_VAT = 0.2;
 
-export type RentalTermKey = '1-3d' | '2mo' | '6mo';
+export type RentalTermKey = '1-3d' | '2mo' | '6mo' | '12mo';
 
 export interface RentalTerm {
   key: RentalTermKey;
@@ -42,6 +42,9 @@ export const RENTAL_TERMS: readonly RentalTerm[] = [
   { key: '1-3d', label: '1–3 Tage', tier: 'event', months: 1, breakEven: 5 },
   { key: '2mo', label: '2 Monate', tier: '2mo', months: 2, breakEven: 2 },
   { key: '6mo', label: '6 Monate', tier: '6mo', months: 6, breakEven: 1 },
+  // 12 Monate: software on the 12-Monats tier × 12; hardware is charged once
+  // at full Einstand (break-even 1, same as 6 Monate).
+  { key: '12mo', label: '12 Monate', tier: '12mo', months: 12, breakEven: 1 },
 ] as const;
 
 export function rentalTerm(key: RentalTermKey): RentalTerm {
