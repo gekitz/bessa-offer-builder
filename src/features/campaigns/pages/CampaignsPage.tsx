@@ -704,6 +704,7 @@ const VENDOR_SEG_OPTIONS: { value: ViertlVendor | 'all'; label: string }[] = [
   { value: 'sharp', label: 'Sharp' },
   { value: 'rch', label: 'RCH' },
   { value: 'bhs', label: 'BHS' },
+  { value: 'etron', label: 'ETRON' },
 ];
 
 const CUSTOMER_SEG_OPTIONS: { value: ViertlCustomerStatus | 'all'; label: string }[] = [

@@ -153,6 +153,18 @@ describe('updateLicense', () => {
     expect(payload.device_model).toBe('X');
     expect(payload).not.toHaveProperty('source');
   });
+
+  it('maps a later-assigned mesonicKdnr (trimmed) and omits it when not patched', async () => {
+    chains.viertl_licenses = makeChain({ data: { id: 'l1', mesonic_kdnr: '271503', name: 'X', wartung: 'none', status: 'new', customer_status: 'active', hardware_needed: false, vendor: 'etron', created_at: '', updated_at: '' }, error: null });
+    await updateLicense('l1', { mesonicKdnr: ' 271503 ' }, ACTOR);
+    let payload = chains.viertl_licenses._calls.find((c) => c.method === 'update')!.args[0] as Record<string, unknown>;
+    expect(payload.mesonic_kdnr).toBe('271503');
+
+    chains.viertl_licenses = makeChain({ data: { id: 'l1', mesonic_kdnr: '271503', name: 'X', wartung: 'none', status: 'new', customer_status: 'active', hardware_needed: false, vendor: 'etron', created_at: '', updated_at: '' }, error: null });
+    await updateLicense('l1', { status: 'mailed' }, ACTOR);
+    payload = chains.viertl_licenses._calls.find((c) => c.method === 'update')!.args[0] as Record<string, unknown>;
+    expect(payload).not.toHaveProperty('mesonic_kdnr');
+  });
 });
 
 describe('recordMesonicLookup', () => {

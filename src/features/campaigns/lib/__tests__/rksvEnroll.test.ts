@@ -162,5 +162,16 @@ describe('filterLicensesForSegment', () => {
         filterLicensesForSegment(mixed, { vendor: 'sharp', customerStatus: 'active' }).map((l) => l.id),
       ).toEqual(['s-active']);
     });
+
+    it('segments ETRON card-swap customers (active only, no hardware)', () => {
+      const mixed = [
+        lic({ id: 'e-active', vendor: 'etron', customerStatus: 'active', hardwareNeeded: false }),
+        lic({ id: 'e-closed', vendor: 'etron', customerStatus: 'closed', hardwareNeeded: false }),
+        lic({ id: 's-active', vendor: 'sharp', customerStatus: 'active', hardwareNeeded: true }),
+      ];
+      expect(
+        filterLicensesForSegment(mixed, { vendor: 'etron', customerStatus: 'active' }).map((l) => l.id),
+      ).toEqual(['e-active']);
+    });
   });
 });
