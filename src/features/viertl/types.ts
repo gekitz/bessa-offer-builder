@@ -93,6 +93,22 @@ export interface ViertlLicenseUpdate {
   notes?: string | null;
 }
 
+// Manuell angelegter Eintrag (Kunde aus Mesonic gewählt → Liste des
+// Herstellers). source wird immer 'manual'.
+export interface ViertlLicenseCreate {
+  mesonicKdnr: string;
+  name: string;
+  vendor: ViertlVendor;
+  deviceModel?: string | null;
+  hardwareNeeded: boolean;
+  contact?: string | null;
+  street?: string | null;
+  plz?: string | null;
+  ort?: string | null;
+  email?: string | null;
+  notes?: string | null;
+}
+
 // Aktor (wer führt die Änderung aus) — aus dem user_profiles-Profil.
 export interface ViertlActor {
   id: string | null;

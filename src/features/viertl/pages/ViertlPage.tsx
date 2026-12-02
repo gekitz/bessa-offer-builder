@@ -8,6 +8,7 @@ import { fetchMesonicContact } from '../lib/mesonicContact';
 import { getOfferSummary, offerImpliesStatus, suggestOffersForLicense, type OfferSummary } from '../lib/offerLink';
 import { getTicketSummary, type TicketSummary } from '../lib/ticketLink';
 import BelegePanel from '../components/BelegePanel';
+import AddLicenseDialog from '../components/AddLicenseDialog';
 import type {
   ViertlActor,
   ViertlCustomerStatus,
@@ -181,6 +182,7 @@ export default function ViertlPage({
     setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }));
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [showAdd, setShowAdd] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -390,6 +392,12 @@ export default function ViertlPage({
           >
             <RefreshCw className="w-4 h-4" /> Aktualisieren
           </button>
+          <button
+            onClick={() => setShowAdd(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
+          >
+            <Plus className="w-4 h-4" /> Kunde hinzufügen
+          </button>
         </div>
       </div>
 
@@ -551,6 +559,22 @@ export default function ViertlPage({
           </table>
         )}
       </div>
+
+      {showAdd && (
+        <AddLicenseDialog
+          licenses={licenses}
+          actor={actor}
+          initialVendor={vendorFilter !== 'all' ? vendorFilter : 'gastrotouch'}
+          vendorOptions={VENDOR_OPTIONS}
+          vendorLabel={VENDOR_LABEL}
+          onCreated={(created) => {
+            setLicenses((prev) => [...prev, created]);
+            setShowAdd(false);
+            setSelectedId(created.id);
+          }}
+          onClose={() => setShowAdd(false)}
+        />
+      )}
 
       {selected && (
         <LicenseDetail
