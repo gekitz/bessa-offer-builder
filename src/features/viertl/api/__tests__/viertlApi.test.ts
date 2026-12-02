@@ -33,7 +33,7 @@ vi.mock('../../../../lib/supabase', () => ({
   },
 }));
 
-import { addNote, linkOffer, linkTicket, listEvents, listLicenses, notifyViertlClosure, recordMesonicLookup, unlinkOffer, unlinkTicket, updateLicense } from '../viertlApi';
+import { addNote, createLicense, createToRow, linkOffer, linkTicket, listEvents, listLicenses, notifyViertlClosure, recordMesonicLookup, unlinkOffer, unlinkTicket, updateLicense } from '../viertlApi';
 
 const ACTOR = { id: 'u1', name: 'Georg' };
 
@@ -285,5 +285,48 @@ describe('notifyViertlClosure', () => {
       error: { message: 'Edge Function returned a non-2xx status code', context: { body: JSON.stringify({ error: 'Secret VIERTL_NOTIFY_EMAIL fehlt' }) } },
     });
     await expect(notifyViertlClosure('l1', 'x')).rejects.toThrow('Secret VIERTL_NOTIFY_EMAIL fehlt');
+  });
+});
+
+describe('createLicense (manuell anlegen)', () => {
+  const INPUT = {
+    mesonicKdnr: ' 271234 ', name: ' Gasthof Post ', vendor: 'etron' as const, hardwareNeeded: false,
+    deviceModel: '  ', contact: 'Hr. Maier', street: 'Weg 1', plz: '9020', ort: 'Klagenfurt', email: 'a@b.at', notes: '',
+  };
+
+  it('createToRow: trims, blanks → null, source=manual, stamps email_checked_at only with an email', () => {
+    const now = new Date('2026-12-02T10:00:00Z');
+    const row = createToRow(INPUT, ACTOR, now);
+    expect(row).toMatchObject({
+      mesonic_kdnr: '271234', name: 'Gasthof Post', vendor: 'etron', hardware_needed: false,
+      device_model: null, notes: null, email: 'a@b.at', email_checked_at: '2026-12-02T10:00:00.000Z',
+      source: 'manual', status: 'new', customer_status: 'active', updated_by_id: 'u1', updated_by_name: 'Georg',
+    });
+    expect(createToRow({ ...INPUT, email: null }, ACTOR, now).email_checked_at).toBeNull();
+  });
+
+  it('inserts the row and logs a "Manuell angelegt" history note', async () => {
+    chains.viertl_licenses = makeChain({
+      data: { id: 'new1', mesonic_kdnr: '271234', name: 'Gasthof Post', vendor: 'etron', hardware_needed: false, wartung: 'none', status: 'new', customer_status: 'active', source: 'manual' },
+      error: null,
+    });
+    chains.viertl_events = makeChain({ data: null, error: null });
+    const lic = await createLicense(INPUT, ACTOR);
+    expect(lic.id).toBe('new1');
+    expect(lic.vendor).toBe('etron');
+    const ins = chains.viertl_licenses._calls.find((c) => c.method === 'insert');
+    expect((ins!.args[0] as Record<string, unknown>).source).toBe('manual');
+    const ev = chains.viertl_events._calls.find((c) => c.method === 'insert');
+    expect(ev!.args[0]).toMatchObject({ license_id: 'new1', type: 'note', message: 'Manuell angelegt', actor_name: 'Georg' });
+  });
+
+  it('rejects an empty name without touching the DB', async () => {
+    await expect(createLicense({ ...INPUT, name: '  ' }, ACTOR)).rejects.toThrow('Name fehlt');
+    expect(fromMock).not.toHaveBeenCalled();
+  });
+
+  it('surfaces insert errors', async () => {
+    chains.viertl_licenses = makeChain({ data: null, error: new Error('violates check constraint') });
+    await expect(createLicense(INPUT, ACTOR)).rejects.toThrow('violates check constraint');
   });
 });

@@ -82,6 +82,9 @@ export default function CustomerPicker({ onSelect, onClose }) {
       email: F.email(record),
       phone: F.phone(record),
       address,
+      street,
+      zip,
+      city,
       uid: F.uid(record),
       mesonicId: F.number(record),
     });

@@ -11,6 +11,7 @@ import type {
   ViertlActor,
   ViertlEvent,
   ViertlLicense,
+  ViertlLicenseCreate,
   ViertlLicenseUpdate,
 } from '../types';
 
@@ -140,6 +141,59 @@ export async function updateLicense(
     .single();
   if (error) throw error;
   return rowToLicense(data);
+}
+
+// Neuer, manuell angelegter Eintrag → snake_case Row. Leere Strings werden
+// zu NULL; wurde mit dem Mesonic-Abruf eine E-Mail mitgeliefert, gilt die
+// Zeile bereits als geprüft (email_checked_at), damit der Backfill sie nicht
+// nochmal abfragt. Ohne E-Mail bleibt sie ungeprüft → Backfill versucht es.
+export function createToRow(input: ViertlLicenseCreate, actor: ViertlActor, now = new Date()): Record<string, unknown> {
+  const clean = (v: string | null | undefined) => {
+    const t = (v ?? '').trim();
+    return t === '' ? null : t;
+  };
+  const email = clean(input.email);
+  return {
+    mesonic_kdnr: input.mesonicKdnr.trim(),
+    name: input.name.trim(),
+    vendor: input.vendor,
+    device_model: clean(input.deviceModel),
+    hardware_needed: input.hardwareNeeded,
+    contact: clean(input.contact),
+    street: clean(input.street),
+    plz: clean(input.plz),
+    ort: clean(input.ort),
+    email,
+    email_checked_at: email ? now.toISOString() : null,
+    notes: clean(input.notes),
+    source: 'manual',
+    status: 'new',
+    customer_status: 'active',
+    updated_by_id: actor.id,
+    updated_by_name: actor.name,
+  };
+}
+
+// Eintrag manuell anlegen. Der Audit-Trigger feuert nur bei UPDATE →
+// explizite Historienzeile, wer den Eintrag wann angelegt hat.
+export async function createLicense(input: ViertlLicenseCreate, actor: ViertlActor): Promise<ViertlLicense> {
+  if (!input.name.trim()) throw new Error('Name fehlt');
+  const sb = requireSupabase();
+  const { data, error } = await sb
+    .from('viertl_licenses')
+    .insert(createToRow(input, actor))
+    .select('*')
+    .single();
+  if (error) throw error;
+  const license = rowToLicense(data);
+  await sb.from('viertl_events').insert({
+    license_id: license.id,
+    type: 'note',
+    message: 'Manuell angelegt',
+    actor_id: actor.id,
+    actor_name: actor.name,
+  });
+  return license;
 }
 
 // Ein Angebot mit einer Installation verknüpfen. Setzt linked_offer_id +
